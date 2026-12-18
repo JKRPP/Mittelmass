@@ -2453,8 +2453,42 @@ tr.deducted td.l {
 .chairsubhead {
   margin: 18px 0 8px;
 }
-.chairrelease + .chairsubhead {
-  margin-top: 16px;
+/* Sort switch: heading-style label, joined square buttons coloured like the folder tabs above */
+.spreadsort {
+  display: flex;
+  align-items: center;
+}
+.spreadsort > span {
+  flex: 1;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+}
+.chairrelease + .spreadsort {
+  margin-top: 12px;
+}
+.spreadsort button {
+  position: relative;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--ink) 10%, var(--paper));
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+.spreadsort button + button {
+  margin-left: -1px;
+}
+.spreadsort button[aria-pressed="true"] {
+  z-index: 1;
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--ink);
+  font-weight: 600;
 }
 .chairrelease {
   margin-top: 0;

@@ -28,8 +28,8 @@ to obtain the debates result.
    the link, enter their name, and are in.
 4. Everyone judges on their own sheet.
 5. After the round the chair opens the **Chair** tab to run the discussion —
-   wings see the same view, read-only, labeled **Spreads**, once the chair
-   opts to share it.
+   wings see its spreads and results, read-only, labeled **Dashboard**, once
+   the chair opts to share it.
 6. Judges can adjust their points if the discussion brings them to reevaluate
 7. After a final result is obtained, the chair sees the result and can export
   it to the tabbing software [OpentabV2](https://github.com/julmaxi/open_tab_v2)
@@ -56,13 +56,13 @@ gives each teams total.
 
 - **Chair**: A view for the chair to see the averaged result of the debate.
 Speeches and team point categories are shown ordered by highest to lowest
-spread. Tapping an individual speech or category shows its breakdown by
+spread, or in speaking order via the **Sortieren nach** toggle. Tapping an individual speech or category shows its breakdown by
 judge and category. Also includes controls to make judges trainees or
 show / hide the spreads view. Submission to Opentab can be performed using
 this view.
 
-- **Spreads**: Scaled down version of the chair view for wings and trainees,
-does not show chair controls. View is disabled by default and can be enabled
+- **Dashboard**: Scaled down version of the chair view for wings and trainees,
+shows the spreads and results tabs but no chair controls. View is disabled by default and can be enabled
 by the chair.
 
 ### Desktop version

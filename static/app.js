@@ -2612,7 +2612,7 @@ function updateChairTab() {
   tab.classList.toggle("hide", !show);
   document.getElementById("tabChairLabel").textContent = ME.is_chair
     ? "Chair"
-    : "Spreads";
+    : "Dashboard";
 }
 function hiddenToggleMessage(name, goingHidden) {
   return goingHidden
@@ -2821,7 +2821,10 @@ function computeChairSummary(includeHidden) {
         return c.key;
       });
       var gc = scanGroup("t" + t, keys, tm + " - " + g);
-      if (gc) groupCells.push(gc);
+      if (gc) {
+        gc.order = groupCells.length;
+        groupCells.push(gc);
+      }
     });
   });
   groupCells.sort(function (a, b) {
@@ -2854,6 +2857,7 @@ function computeChairSummary(includeHidden) {
       detail: names.join(" - "),
       judges: judges,
       key: "s" + s,
+      order: s,
     });
   });
   totals.sort(function (a, b) {
@@ -3158,7 +3162,29 @@ function markColumnBest(rows, ncols) {
   }
 }
 
-// Mobile spread grid (Rede/Team | Ø | n | ±), largest spread first; a tap opens the criteria breakdown as a row below
+// Mobile spread grids sort by "spread" (largest first) or "order" (speaking order), remembered on this device
+function chairSpreadSort() {
+  return LS.get("opd.spreadSort", "spread") === "order" ? "order" : "spread";
+}
+function chairSpreadSortToggle() {
+  var wrap = el("div", "spreadsort");
+  wrap.appendChild(el("span", null, "Sortieren nach"));
+  [
+    { key: "spread", label: "Spread" },
+    { key: "order", label: "Reihenfolge" },
+  ].forEach(function (o) {
+    var b = el("button", null, o.label);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(o.key === chairSpreadSort()));
+    b.addEventListener("click", function () {
+      LS.set("opd.spreadSort", o.key);
+      renderChair();
+    });
+    wrap.appendChild(b);
+  });
+  return wrap;
+}
+// Mobile spread grid (Rede/Team | Ø | n | ±), sorted by chairSpreadSort(); a tap opens the criteria breakdown as a row below
 function chairSpreadTable(rows, headLabel, teamOfRow, detailCells) {
   var table = el("table", "schnelltable schnellgrid chairspreads");
   var head = el("tr");
@@ -3167,6 +3193,11 @@ function chairSpreadTable(rows, headLabel, teamOfRow, detailCells) {
   head.appendChild(el("th", null, "n"));
   head.appendChild(el("th", "schnellsum schnellgstart", "±"));
   table.appendChild(head);
+  // The summary's rows already come sorted by spread
+  if (chairSpreadSort() === "order")
+    rows = rows.slice().sort(function (a, b) {
+      return a.order - b.order;
+    });
   rows.forEach(function (c) {
     var open = !!openSpread[c.key];
     var tr = el("tr", "chairspreadrow" + (c.spread >= 5 ? " hot" : ""));
@@ -3208,6 +3239,7 @@ function chairSpreadsSection(summary) {
     rel.addEventListener("click", toggleSpreadOpen);
     wrap.appendChild(rel);
   }
+  wrap.appendChild(chairSpreadSortToggle());
   var cells = summary.cells;
   wrap.appendChild(el("h2", "chairsubhead", "Abweichungen - Reden"));
   if (!summary.totals.length) {
@@ -3387,63 +3419,55 @@ function chairJurySection() {
   wrap.appendChild(ffr);
   return wrap;
 }
-// Mobile Chair tab: folder tabs (Spreads, Ergebnis, Ballot, Jury) for the chair; wings with released spreads see only the spreads
+// Mobile Chair tab: folder tabs (Spreads, Ergebnis, Ballot, Jury) for the chair; wings with the released dashboard get Spreads and Ergebnis
 function renderChair() {
   var root = document.getElementById("v-chair");
   // The Jury tab's offline score fields would lose focus on a rebuild
   if (dashEditGuard(root)) return;
   var summary = computeChairSummary();
   root.innerHTML = "";
-  if (!ME.is_chair) {
-    root.appendChild(chairSpreadsSection(summary));
-    applyPickedRow(root);
-    return;
-  }
-  root.appendChild(
-    dashTabbedSheet(
-      "chairm",
-      [
-        {
-          key: "spreads",
-          label: "Spreads",
-          build: function () {
-            return chairSpreadsSection(summary);
-          },
+  var sections = [
+    {
+      key: "spreads",
+      label: "Spreads",
+      build: function () {
+        return chairSpreadsSection(summary);
+      },
+    },
+    {
+      key: "result",
+      label: "Ergebnis",
+      build: function () {
+        var d = el("div");
+        d.innerHTML = finalResultHTML(summary);
+        return d;
+      },
+    },
+  ];
+  if (ME.is_chair)
+    sections.push(
+      {
+        key: "ballot",
+        label: "Ballot",
+        build: function () {
+          var d = el("div");
+          var scrollHost = el("div");
+          scrollHost.style.overflowX = "auto";
+          scrollHost.appendChild(fullBallotTable(summary, true));
+          d.appendChild(scrollHost);
+          var ot = el("button", "btn ghost", "Zu OpenTab wechseln");
+          ot.type = "button";
+          ot.addEventListener("click", function () {
+            showView("opentabm");
+            render();
+          });
+          d.appendChild(ot);
+          return d;
         },
-        {
-          key: "result",
-          label: "Ergebnis",
-          build: function () {
-            var d = el("div");
-            d.innerHTML = finalResultHTML(summary);
-            return d;
-          },
-        },
-        {
-          key: "ballot",
-          label: "Ballot",
-          build: function () {
-            var d = el("div");
-            var scrollHost = el("div");
-            scrollHost.style.overflowX = "auto";
-            scrollHost.appendChild(fullBallotTable(summary, true));
-            d.appendChild(scrollHost);
-            var ot = el("button", "btn ghost", "Zu OpenTab wechseln");
-            ot.type = "button";
-            ot.addEventListener("click", function () {
-              showView("opentabm");
-              render();
-            });
-            d.appendChild(ot);
-            return d;
-          },
-        },
-        { key: "jury", label: "Jury", build: chairJurySection },
-      ],
-      null,
-      renderChair,
-    ),
-  );
+      },
+      { key: "jury", label: "Jury", build: chairJurySection },
+    );
+  root.appendChild(dashTabbedSheet("chairm", sections, null, renderChair));
   applyPickedRow(root);
 }
 
