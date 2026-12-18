@@ -63,7 +63,9 @@ show / hide the spreads view. Submission to Opentab can be performed using
 this view.
 
 - **Offline**: A chair-only tab to name offline judges (judges not using the
-software) and enter their complete scores. Appears once one has been added.
+software) and enter their complete scores. Only there while one exists. Shows
+one judge or one speech at a time, switchable in the room menu ("Offline-Eingabe"), and
+moves on to the next field by itself once a score is complete.
 
 - **Dashboard**: Scaled down version of the chair view for wings and trainees,
 shows the spreads and results tabs but no chair controls. View is disabled by default and can be enabled

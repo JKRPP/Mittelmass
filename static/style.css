@@ -1863,11 +1863,11 @@ input.offlinejudgename:focus-visible {
 .offlinejudgedel:hover {
   color: var(--danger);
 }
-/* Full-height add column beside the offline judges: dashed like the add button, the whole cell is the target */
+/* Full-height add column beside the offline judges: outlined like the add button, the whole cell is the target */
 .schnellgrid th.offlinejudgeaddcol {
   width: 120px;
   padding: 0 12px;
-  border: 1px dashed var(--line-2);
+  border: 1px solid var(--line-2);
   background: transparent;
   color: var(--ink-2);
   font-size: 13px;
@@ -1882,7 +1882,7 @@ input.offlinejudgename:focus-visible {
   color: var(--ink);
 }
 .offlinejudgeadd {
-  border: 1px dashed var(--line-2);
+  border: 1px solid var(--line-2);
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -1890,6 +1890,9 @@ input.offlinejudgename:focus-visible {
   padding: 8px 12px;
   cursor: pointer;
   white-space: nowrap;
+}
+.offlinejudgeadd:hover {
+  background: color-mix(in srgb, var(--ink) 5%, var(--paper));
 }
 .schnelltable-speaker th:not(.l) {
   overflow-wrap: break-word;
@@ -2432,14 +2435,16 @@ tr.deducted td.l {
   white-space: normal;
 }
 /* Mobile Chair: the desktop dashTabbedSheet at phone scale, no own scroll box or page gutters */
-#v-chair .dashsheet {
+#v-chair .dashsheet,
+#v-offlinem .dashsheet {
   flex: none;
   overflow: visible;
   padding: 0;
 }
 /* Phone-scale folder tabs (mobile Chair view and mobile lobby); the rule is drawn by border-image so it runs to the screen edges */
 #v-chair .dashtabs,
-#v-lobby .dashtabs {
+#v-lobby .dashtabs,
+#v-offlinem .dashtabs {
   margin: 0;
   padding: 0 0 1px;
   border-bottom: 0;
@@ -2447,15 +2452,18 @@ tr.deducted td.l {
     0 / 0 / 0 100vw;
 }
 #v-chair .dashtabs > button,
-#v-lobby .dashtabs > button {
+#v-lobby .dashtabs > button,
+#v-offlinem .dashtabs > button {
   font-size: 12px;
   padding: 5px 10px;
 }
 #v-chair .dashtabs > button[aria-pressed="true"],
-#v-lobby .dashtabs > button[aria-pressed="true"] {
+#v-lobby .dashtabs > button[aria-pressed="true"],
+#v-offlinem .dashtabs > button[aria-pressed="true"] {
   padding-bottom: 6px;
 }
-#v-chair .dashtabbody {
+#v-chair .dashtabbody,
+#v-offlinem .dashtabbody {
   padding-top: 12px;
 }
 .chairsubhead {
@@ -2544,8 +2552,51 @@ tr.deducted td.l {
   cursor: pointer;
   padding: 2px 4px;
 }
-#v-offlinem .offlinejurywrap {
-  overflow-x: auto;
+/* Mobile offline entry: full-width grid, 16px fields so iOS doesn't zoom in on focus */
+#v-offlinem .dashtabs {
+  flex-wrap: wrap;
+}
+#v-offlinem .offlinejurytable {
+  width: 100%;
+  table-layout: fixed;
+}
+#v-offlinem .offlinejurytable td.l {
+  padding: 6px 10px;
+  cursor: pointer;
+}
+#v-offlinem .schnellinput,
+#v-offlinem .offlinejudgename {
+  font-size: 16px;
+}
+#v-offlinem .dashtabbody .schnellinput {
+  padding: 7px 6px;
+}
+#v-offlinem .schnellinput:focus {
+  background: color-mix(in srgb, var(--ink) 8%, var(--card));
+}
+.offlinespeech .blatthead {
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  text-align: center;
+}
+.offlinespeech .blatttitle {
+  font-size: 18px;
+}
+.offlinespeech .schnellinput {
+  padding: 12px 6px;
+  font-size: 18px;
+}
+.offlinespeech th.offlinejudgehead {
+  border: 1px solid var(--line-2);
+}
+.offlinespeech .offlinejudgeband {
+  height: 100%;
+}
+.offlinespeech .offlinejudgeadd {
+  display: block;
+  width: 100%;
+  border-top: 0;
 }
 /* Same first-column share in both tables so Rede and Team line up; long names wrap instead of widening it */
 #matrix .schnellgrid th.l {
@@ -3207,6 +3258,20 @@ body.blattresizing .blattcol {
 }
 .juryrow:last-child {
   border-bottom: 0;
+}
+/* Footer of the Jury card, edge to edge like its head band; its top rule covers the last row's shorter one */
+.roomtable > .offlinejudgeadd {
+  display: block;
+  position: relative;
+  width: calc(100% + 24px);
+  margin: -1px -12px -12px;
+  padding: 10px 12px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+.roomtable > .offlinejudgeadd:hover {
+  background: color-mix(in srgb, var(--ink) 5%, var(--paper));
 }
 .juryname {
   flex: 1;

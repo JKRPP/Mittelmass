@@ -1887,7 +1887,9 @@ function randomOfflineId() {
 }
 function addOfflineJudge(name) {
   if (!ME || !ME.is_chair) return;
+  commitActiveInput(); // iOS keeps a field focused on button taps, which would block the render below
   var id = randomOfflineId();
+  dashSectionByView.offlinem = id; // Opens the new judge's tab in the mobile view
   writeRoomOp({ kind: "judge", id: id, name: name });
   render();
   return id;
@@ -2699,14 +2701,13 @@ function updateChairTab() {
     ? "Chair"
     : "Dashboard";
 }
-// Hidden until an offline judge exists; stays while its view is open, so a reload or removing the last judge doesn't strand it
+// Shown only while an offline judge exists; effectiveMobileView() leaves the view along with it
 function updateOfflineTab() {
   document
     .getElementById("tabOffline")
     .classList.toggle(
       "hide",
-      !ME.is_chair ||
-        (!Object.keys(offlineJudges).length && view !== "offlinem"),
+      !ME.is_chair || !Object.keys(offlineJudges).length,
     );
 }
 function hiddenToggleMessage(name, goingHidden) {
@@ -3583,11 +3584,12 @@ function effectiveDashboardView() {
     return "schnell";
   return dashboardView;
 }
-// Falls back to "namen" when a restored chair view is no longer reachable
+// Falls back to "namen" when the stored view is not reachable (any more)
 function effectiveMobileView() {
   if (view === "chair" && !ME.is_chair && !spreadOpen) return "namen";
   if ((view === "opentabm" || view === "offlinem") && !ME.is_chair)
     return "namen";
+  if (view === "offlinem" && !Object.keys(offlineJudges).length) return "namen";
   return view;
 }
 
@@ -4667,6 +4669,23 @@ function bellVoiceSettingIcon(after) {
     },
   );
 }
+// Mobile Raum menu, chair only; desktop has offlineOrderToggle() for the same setting
+function offlineOrderSettingIcon(after) {
+  return settingsCycleIcon(
+    "Offline-Eingabe",
+    [
+      { label: "pro Juror:in", value: "judge", icon: "set-offline-judge" },
+      { label: "pro Rede", value: "speech", icon: "sheet" },
+    ],
+    offlineEntryOrder(),
+    function (order) {
+      commitActiveInput();
+      LS.set("opd.offlineOrder", order);
+      render();
+      after();
+    },
+  );
+}
 // Confirms first, since it sits in a row of harmless toggles
 function leaveSettingIcon() {
   return settingsIconButton("set-leave", "Raum verlassen", function () {
@@ -5448,18 +5467,24 @@ function offlineEntryOrder() {
   return LS.get("opd.offlineOrder", "judge") === "speech" ? "speech" : "judge";
 }
 // Enter moves to the score field with the next tabIndex, so Enter and Tab share the chosen order
+// Returns whether there was a next field
 function focusNextByTabIndex(inp) {
   var root = inp.closest("table");
-  if (!root) return;
+  if (!root) return false;
   var next = null;
   [].forEach.call(root.querySelectorAll("input.schnellinput"), function (o) {
     if (o.tabIndex > inp.tabIndex && (!next || o.tabIndex < next.tabIndex))
       next = o;
   });
   if (next) next.focus();
+  return !!next;
 }
-function offlineScoreInput(offlineId, target, max, tabIdx) {
-  var inp = schnellNumberInput({ onEnter: focusNextByTabIndex, width: false });
+// onNext (mobile): also moves on by itself once no further digit fits under max
+function offlineScoreInput(offlineId, target, max, tabIdx, onNext) {
+  var inp = schnellNumberInput({
+    onEnter: onNext || focusNextByTabIndex,
+    width: false,
+  });
   inp.tabIndex = tabIdx;
   function refresh() {
     var v = (offlineScores[offlineId] || {})[target];
@@ -5469,6 +5494,12 @@ function offlineScoreInput(offlineId, target, max, tabIdx) {
   inp.addEventListener("change", function () {
     commitOfflineScoreField(inp, max, offlineId, target, refresh);
   });
+  if (onNext)
+    inp.addEventListener("input", function (e) {
+      if (/^delete/.test(e.inputType || "")) return;
+      // Commits through the change event when focus leaves the field
+      if (inp.value !== "" && Number(inp.value) * 10 > max) onNext(inp);
+    });
   return inp;
 }
 // Highest possible speaker and team sums, used to clamp offline totals
@@ -5487,26 +5518,71 @@ function offlineExpectedCellCount() {
 function offlineFilledCount(id) {
   return Object.keys(offlineScores[id] || {}).length;
 }
-// short: phone-width speech and team labels
-function buildOfflineJuryTable(container, short) {
-  container.innerHTML = "";
-  var ids = Object.keys(offlineJudges);
-  function addBtn() {
-    var b = el("button", "offlinejudgeadd", "+ Offline-Juror:in");
-    b.type = "button";
-    b.tabIndex = -1;
-    b.addEventListener("click", function () {
-      addOfflineJudge("");
+function offlineAddButton() {
+  var b = el("button", "offlinejudgeadd", "+ Offline-Juror:in");
+  b.type = "button";
+  b.tabIndex = -1;
+  b.addEventListener("click", function () {
+    addOfflineJudge("");
+  });
+  return b;
+}
+function offlineJudgeName(id) {
+  return (
+    (offlineJudges[id] || {}).name ||
+    "Offline " + (Object.keys(offlineJudges).indexOf(id) + 1)
+  );
+}
+// Grey head cell like the Jury card: frameless name field plus a remove button
+function offlineJudgeHead(id, tabIdx) {
+  var th = el("th", "offlinejudgehead");
+  var band = el("div", "offlinejudgeband");
+  var nameInp = el("input", "offlinejudgename");
+  nameInp.type = "text";
+  nameInp.placeholder =
+    "Offline " + (Object.keys(offlineJudges).indexOf(id) + 1);
+  nameInp.value = (offlineJudges[id] || {}).name || "";
+  nameInp.tabIndex = tabIdx;
+  nameInp.addEventListener("change", function () {
+    renameOfflineJudge(id, nameInp.value.trim());
+  });
+  band.appendChild(nameInp);
+  var del = el("button", "offlinejudgedel", "×");
+  del.type = "button";
+  del.tabIndex = -1;
+  del.title = "Entfernen";
+  del.setAttribute("aria-label", "Entfernen");
+  del.addEventListener("click", function () {
+    commitActiveInput();
+    var name = (offlineJudges[id] || {}).name;
+    // Nothing to lose yet, so no confirmation
+    if (!name && !offlineFilledCount(id)) {
+      removeOfflineJudge(id);
+      return;
+    }
+    openConfirmModal({
+      text:
+        (name ? name : "Offline-Juror:in") +
+        " wirklich entfernen? Die eingegebenen Punkte gehen dabei verloren.",
+      confirmLabel: "Entfernen",
+      onConfirm: function () {
+        removeOfflineJudge(id);
+      },
     });
-    return b;
-  }
-  if (!ids.length) {
-    container.appendChild(
-      el("p", "note", "Noch keine Offline-Jurorinnen/Juroren hinzugefügt."),
-    );
-    container.appendChild(addBtn());
-    return;
-  }
+  });
+  band.appendChild(del);
+  th.appendChild(band);
+  return th;
+}
+// only: a single judge's id for the mobile view, with phone-width labels, self-advancing fields and no add column
+function buildOfflineJuryTable(container, only) {
+  container.innerHTML = "";
+  var ids = only ? [only] : Object.keys(offlineJudges);
+  var onNext = only
+    ? function (inp) {
+        if (!focusNextByTabIndex(inp)) inp.blur();
+      }
+    : null;
 
   var speakers = activeSpeakerIndices();
   // Rows per judge column (name, speeches, teams); row 0 is the name, tabFor numbers cells in the chosen order
@@ -5519,56 +5595,22 @@ function buildOfflineJuryTable(container, short) {
   var table = el("table", "schnelltable schnellgrid offlinejurytable");
 
   var head = el("tr");
-  head.appendChild(el("th", "l", short ? "Rede" : "Offline-Jurierende"));
+  head.appendChild(el("th", "l", only ? "Rede" : "Offline-Jurierende"));
   ids.forEach(function (id, col) {
-    // Grey head band like the Jury card: frameless name field plus a remove button
-    var th = el("th", "offlinejudgehead");
-    var band = el("div", "offlinejudgeband");
-    var nameInp = el("input", "offlinejudgename");
-    nameInp.type = "text";
-    nameInp.placeholder = "Offline " + (col + 1);
-    nameInp.value = (offlineJudges[id] || {}).name || "";
-    nameInp.tabIndex = tabFor(0, col);
-    nameInp.addEventListener("change", function () {
-      renameOfflineJudge(id, nameInp.value.trim());
-    });
-    band.appendChild(nameInp);
-    var del = el("button", "offlinejudgedel", "×");
-    del.type = "button";
-    del.tabIndex = -1;
-    del.title = "Entfernen";
-    del.setAttribute("aria-label", "Entfernen");
-    del.addEventListener("click", function () {
-      var name = (offlineJudges[id] || {}).name;
-      // Nothing to lose yet, so no confirmation
-      if (!name && !offlineFilledCount(id)) {
-        removeOfflineJudge(id);
-        return;
-      }
-      openConfirmModal({
-        text:
-          (name ? name : "Offline-Juror:in") +
-          " wirklich entfernen? Die eingegebenen Punkte gehen dabei verloren.",
-        confirmLabel: "Entfernen",
-        onConfirm: function () {
-          removeOfflineJudge(id);
-        },
-      });
-    });
-    band.appendChild(del);
-    th.appendChild(band);
-    head.appendChild(th);
+    head.appendChild(offlineJudgeHead(id, tabFor(0, col)));
   });
   // Full-height add column right of the last judge: one cell spanning every row (head, speeches, separator, teams)
-  var addTh = el("th", "offlinejudgeaddcol", "+ Offline-Juror:in");
-  addTh.rowSpan = 1 + speakers.length + 1 + TEAMS.length;
-  addTh.setAttribute("role", "button");
-  addTh.tabIndex = -1;
-  addTh.title = "Weitere Offline-Juror:in hinzufügen";
-  addTh.addEventListener("click", function () {
-    addOfflineJudge("");
-  });
-  head.appendChild(addTh);
+  if (!only) {
+    var addTh = el("th", "offlinejudgeaddcol", "+ Offline-Juror:in");
+    addTh.rowSpan = 1 + speakers.length + 1 + TEAMS.length;
+    addTh.setAttribute("role", "button");
+    addTh.tabIndex = -1;
+    addTh.title = "Weitere Offline-Juror:in hinzufügen";
+    addTh.addEventListener("click", function () {
+      addOfflineJudge("");
+    });
+    head.appendChild(addTh);
+  }
   table.appendChild(head);
 
   speakers.forEach(function (s, r) {
@@ -5576,7 +5618,7 @@ function buildOfflineJuryTable(container, short) {
     var lbl = el(
       "td",
       "l",
-      short ? shortLabel(speakerLabel(s)) : speakerLabel(s),
+      only ? shortLabel(speakerLabel(s)) : speakerLabel(s),
     );
     var teamCls = teamClass(SPEAKERS[s].team);
     if (teamCls) lbl.classList.add(teamCls);
@@ -5584,7 +5626,13 @@ function buildOfflineJuryTable(container, short) {
     ids.forEach(function (id, col) {
       var td = el("td");
       td.appendChild(
-        offlineScoreInput(id, "s" + s, offlineSpeakerMax(), tabFor(1 + r, col)),
+        offlineScoreInput(
+          id,
+          "s" + s,
+          offlineSpeakerMax(),
+          tabFor(1 + r, col),
+          onNext,
+        ),
       );
       tr.appendChild(td);
     });
@@ -5598,19 +5646,31 @@ function buildOfflineJuryTable(container, short) {
     var tr = el("tr");
     var teamAbbr = tm.replace("Regierung", "Reg").replace("Opposition", "Opp");
     tr.appendChild(
-      el("td", "l " + teamClass(t), "Teampunkte " + (short ? teamAbbr : tm)),
+      el("td", "l " + teamClass(t), "Teampunkte " + (only ? teamAbbr : tm)),
     );
     ids.forEach(function (id, col) {
       var td = el("td");
       var r = speakers.length + t;
       td.appendChild(
-        offlineScoreInput(id, "t" + t, offlineTeamMax(), tabFor(1 + r, col)),
+        offlineScoreInput(
+          id,
+          "t" + t,
+          offlineTeamMax(),
+          tabFor(1 + r, col),
+          onNext,
+        ),
       );
       tr.appendChild(td);
     });
     table.appendChild(tr);
   });
 
+  // The whole row is the tap target on phones
+  if (only)
+    table.addEventListener("click", function (e) {
+      var lbl = e.target.closest("td.l");
+      if (lbl) lbl.parentNode.querySelector("input").focus();
+    });
   container.appendChild(table);
 }
 // Tab-strip toggle for offlineEntryOrder in the Freigeben button's look; the label names the current order
@@ -5634,15 +5694,149 @@ function offlineOrderToggle() {
   wrap.appendChild(b);
   return wrap;
 }
-// Mobile Offline tab (chair only): the same table without the tab strip
+// Mobile Offline tab (chair only): one judge or one speech at a time, per offlineEntryOrder() in the Raum menu
 function renderOfflineMobile() {
   var root = document.getElementById("v-offlinem");
   if (dashEditGuard(root)) return;
   root.innerHTML = "";
-  root.appendChild(el("h2", "chairsubhead", "Offline-Jurierende"));
-  var container = el("div", "offlinejurywrap");
-  buildOfflineJuryTable(container, true);
-  root.appendChild(container);
+  root.appendChild(
+    offlineEntryOrder() === "speech"
+      ? buildOfflineSpeech()
+      : buildOfflineJudgeTabs(),
+  );
+}
+// A folder tab per judge with their progress, above that judge's scores
+function buildOfflineJudgeTabs() {
+  function tabLabel(id) {
+    return (
+      offlineJudgeName(id) +
+      " · " +
+      offlineFilledCount(id) +
+      "/" +
+      offlineExpectedCellCount()
+    );
+  }
+  var sheet = dashTabbedSheet(
+    "offlinem",
+    Object.keys(offlineJudges).map(function (id) {
+      return {
+        key: id,
+        label: tabLabel(id),
+        build: function () {
+          var container = el("div");
+          buildOfflineJuryTable(container, id);
+          // Bubbles up after the field committed; no render, since focus is moving to the next field
+          container.addEventListener("change", function () {
+            sheet.querySelector(
+              '.dashtabs > button[aria-pressed="true"]',
+            ).textContent = tabLabel(id);
+          });
+          return container;
+        },
+      };
+    }),
+    function () {
+      var add = el("button", "dashfrei", "+");
+      add.type = "button";
+      add.title = "Offline-Juror:in hinzufügen";
+      add.setAttribute("aria-label", add.title);
+      add.addEventListener("click", function () {
+        addOfflineJudge("");
+      });
+      return add;
+    },
+    function () {
+      commitActiveInput();
+      renderOfflineMobile();
+    },
+  );
+  return sheet;
+}
+// Everything an offline judge scores, in speaking order, team points last
+function offlineTargets() {
+  return activeSpeakerIndices()
+    .map(function (s) {
+      return {
+        key: "s" + s,
+        label: SPEAKERS[s].label,
+        person: getName(s),
+        team: SPEAKERS[s].team,
+        max: offlineSpeakerMax(),
+      };
+    })
+    .concat(
+      TEAMS.map(function (tm, t) {
+        return {
+          key: "t" + t,
+          label: "Teampunkte " + tm,
+          team: t,
+          max: offlineTeamMax(),
+        };
+      }),
+    );
+}
+var offlineTargetKey = "s0";
+// Shows another speech; focusing its first field before the old view goes keeps the phone keyboard open
+function showOfflineTarget(key, focus) {
+  if (!focus) commitActiveInput();
+  offlineTargetKey = key;
+  var root = document.getElementById("v-offlinem");
+  var old = root.firstChild;
+  var fresh = buildOfflineSpeech();
+  root.appendChild(fresh);
+  var first = fresh.querySelector("input.schnellinput");
+  if (focus) first.focus({ preventScroll: true });
+  root.removeChild(old);
+  if (focus) first.scrollIntoView({ block: "nearest" });
+}
+// One speech (or team) with a row per judge
+function buildOfflineSpeech() {
+  var wrap = el("div", "offlinespeech");
+  var ids = Object.keys(offlineJudges);
+  var targets = offlineTargets();
+  var idx = 0;
+  targets.forEach(function (t, i) {
+    if (t.key === offlineTargetKey) idx = i;
+  });
+  var cur = targets[idx];
+  var head = el("div", "blatthead " + teamClass(cur.team));
+  function navBtn(txt, label, target) {
+    var b = el("button", "navbtn", txt);
+    b.type = "button";
+    b.setAttribute("aria-label", label);
+    b.disabled = !target;
+    b.addEventListener("click", function () {
+      showOfflineTarget(target.key);
+    });
+    return b;
+  }
+  head.appendChild(navBtn("‹", "Vorherige Rede", targets[idx - 1]));
+  var mid = el("div", "blattheadmid");
+  mid.appendChild(el("h1", "blatttitle", cur.label));
+  if (cur.person) mid.appendChild(el("div", "blattperson", cur.person));
+  head.appendChild(mid);
+  head.appendChild(navBtn("›", "Nächste Rede", targets[idx + 1]));
+  wrap.appendChild(head);
+
+  var table = el("table", "schnelltable schnellgrid offlinejurytable");
+  ids.forEach(function (id, row) {
+    var tr = el("tr");
+    tr.appendChild(offlineJudgeHead(id, ids.length + row + 1));
+    var td = el("td");
+    var inp = offlineScoreInput(id, cur.key, cur.max, row + 1, function (i) {
+      if (focusNextByTabIndex(i)) return;
+      if (targets[idx + 1]) showOfflineTarget(targets[idx + 1].key, true);
+      else i.blur();
+    });
+    inp.setAttribute("aria-label", cur.label + ", " + offlineJudgeName(id));
+    td.appendChild(inp);
+    tr.appendChild(td);
+    table.appendChild(tr);
+  });
+  wrap.appendChild(table);
+  wrap.appendChild(offlineAddButton());
+
+  return wrap;
 }
 function renderOfflineJudges() {
   var root = document.getElementById("v-offline");
@@ -8000,6 +8194,7 @@ function renderMenuBody() {
   grid.appendChild(keyGradeFirstIcon("Teampunkte", "team"));
   grid.appendChild(timerCountSettingIcon(renderMenuBody));
   grid.appendChild(bellVoiceSettingIcon(renderMenuBody));
+  if (ME.is_chair) grid.appendChild(offlineOrderSettingIcon(renderMenuBody));
   grid.appendChild(leaveSettingIcon());
   sec.appendChild(grid);
   body.appendChild(sec);
