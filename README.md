@@ -42,7 +42,8 @@ Mobile users get a fast number-entry layout for rapid entry and comparisson
 of scores, consisting of four tabs:
 
 - **Namen**: Entry of individual speaker names for better tracking in scoring
-and discussions. Never shared with the server, only stored locally.
+and discussions. Never shared with the server, only stored locally. Also lists
+the jury, where chairs can add offline judges.
 
 - **Reden**: Entry of individual speakers points using a school-grade layouted
 number pad. Chairs can give deductions via buttons only available to them.
@@ -60,6 +61,9 @@ spread, or in speaking order via the **Sortieren nach** toggle. Tapping an indiv
 judge and category. Also includes controls to make judges trainees or
 show / hide the spreads view. Submission to Opentab can be performed using
 this view.
+
+- **Offline**: A chair-only tab to name offline judges (judges not using the
+software) and enter their complete scores. Appears once one has been added.
 
 - **Dashboard**: Scaled down version of the chair view for wings and trainees,
 shows the spreads and results tabs but no chair controls. View is disabled by default and can be enabled
@@ -133,6 +137,10 @@ room. Makes connection stable when one client reconnects after being offline
 **Stability for raceing updates** Updates to any judges score are marked in
 sequence, ensuring correct values even when single updates arrive late or
 are dropped.
+
+**Everything else that affects the result is queued too.** Deductions,
+exclusions and the chair's entries for offline judges are saved locally and
+resent in order until the server confirms them.
 
 
 ### Identity

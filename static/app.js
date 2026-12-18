@@ -611,6 +611,15 @@ function loadLocal() {
   mine = LS.get("opd.scores." + ME.code, {}) || {};
   queue = LS.get("opd.queue." + ME.code, {}) || {};
   seq = LS.get("opd.seq", 0) || 0;
+  var room = LS.get("opd.room." + ME.code, null) || {};
+  offlineJudges = room.judges || {};
+  offlineScores = room.scores || {};
+  deductions = room.deductions || {};
+  myExclusions = room.exclusions || {};
+  remoteExclusions[ME.judge_id] = Object.assign({}, myExclusions);
+  roomQueue = room.queue || [];
+  roomInFlight = null;
+  roomAcked = [];
   notes = LS.get("opd.notes." + ME.code, {}) || {};
   speakerNames = LS.get("opd.names." + ME.code, {}) || {};
   otState = LS.get("opd.opentab." + ME.code, null) || {};
@@ -828,16 +837,21 @@ function scheduleFlush(ms) {
   }, ms);
 }
 
+// Unconfirmed changes: own scores plus the room queue
+function pendingCount() {
+  return Object.keys(queue).length + roomQueue.length;
+}
 // Pushes queued score writes to the server
 function flush() {
   if (!ME) return;
+  flushRoomOps();
   var keys = Object.keys(queue);
   if (!keys.length) {
-    pending = 0;
+    pending = pendingCount();
     paintBar();
     return;
   }
-  pending = keys.length;
+  pending = pendingCount();
   paintBar();
   if (ME.pendingCreate) return; // Offline room, nothing to push to yet
   var batch = keys.slice(0, 200).map(function (k) {
@@ -862,12 +876,12 @@ function flush() {
         if (queue[k] && queue[k].seq === p.seq) delete queue[k];
       });
       saveLocal();
-      pending = Object.keys(queue).length;
+      pending = pendingCount();
       paintBar();
-      if (pending) scheduleFlush(200);
+      if (Object.keys(queue).length) scheduleFlush(200);
     })
     .catch(function () {
-      pending = Object.keys(queue).length;
+      pending = pendingCount();
       paintBar();
       scheduleFlush(3000); // Retry after a failed sync
     });
@@ -1580,30 +1594,34 @@ function connect() {
       m.judges.forEach(function (j) {
         peers[j.id] = j;
       });
-      if (view === "chair" || isDesktopChair()) render();
+      if (view === "chair" || view === "namen" || isDesktopChair()) render();
     } else if (m.type === "deductions") {
       deductions[m.speaker_idx] = m.level;
+      applyRoomOps(roomQueue); // Newer unsent edits win over the echo
+      saveRoomState();
       render();
     } else if (m.type === "exclusions") {
-      if (m.judge_id === ME.judge_id) {
-        if (m.excluded) myExclusions[m.target] = true;
-        else delete myExclusions[m.target];
-      }
-      if (!remoteExclusions[m.judge_id]) remoteExclusions[m.judge_id] = {};
-      if (m.excluded) remoteExclusions[m.judge_id][m.target] = true;
-      else delete remoteExclusions[m.judge_id][m.target];
+      applyExclusion(m.judge_id, m.target, m.excluded);
+      applyRoomOps(roomQueue);
+      saveRoomState();
       render();
     } else if (m.type === "offline_judges") {
       offlineJudges[m.id] = { name: m.name, hidden: !!m.hidden };
+      applyRoomOps(roomQueue);
+      saveRoomState();
       render();
     } else if (m.type === "offline_judges_removed") {
       delete offlineJudges[m.id];
       delete offlineScores[m.id];
+      dropJudgeOps(m.id);
+      saveRoomState();
       render();
     } else if (m.type === "offline_scores") {
       if (!offlineScores[m.offline_id]) offlineScores[m.offline_id] = {};
       if (m.points === null) delete offlineScores[m.offline_id][m.target];
       else offlineScores[m.offline_id][m.target] = m.points;
+      applyRoomOps(roomQueue);
+      saveRoomState();
       render();
     } else if (m.type === "removed") {
       handleRemoved();
@@ -1647,6 +1665,7 @@ function scheduleReconnect() {
 function resync() {
   if (!ME) return;
   if (ME.pendingCreate) return; // Offline room, nothing to sync with yet
+  var ackedBefore = roomAcked.length;
   fetch(
     "/api/rooms/" + ME.code + "/snapshot?token=" + encodeURIComponent(ME.token),
   )
@@ -1682,9 +1701,7 @@ function resync() {
       remoteExclusions = {};
       myExclusions = {};
       (s.exclusions || []).forEach(function (x) {
-        if (!remoteExclusions[x.judge_id]) remoteExclusions[x.judge_id] = {};
-        remoteExclusions[x.judge_id][x.target] = true;
-        if (x.judge_id === ME.judge_id) myExclusions[x.target] = true;
+        applyExclusion(x.judge_id, x.target, true);
       });
 
       offlineJudges = {};
@@ -1696,6 +1713,8 @@ function resync() {
         if (!offlineScores[r.offline_id]) offlineScores[r.offline_id] = {};
         offlineScores[r.offline_id][r.target] = r.points;
       });
+      applyRoomOps(roomAcked.slice(ackedBefore).concat(roomQueue));
+      saveRoomState();
 
       render();
       paintBar();
@@ -1705,134 +1724,199 @@ function resync() {
 
 function setDeduction(speakerIdx, level) {
   if (!ME || !ME.is_chair) return;
-  deductions[speakerIdx] = level;
+  writeRoomOp({ kind: "deduction", target: speakerIdx, level: level });
   render();
-  fetch(
-    "/api/rooms/" +
-      ME.code +
-      "/deductions?token=" +
-      encodeURIComponent(ME.token),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ speaker_idx: speakerIdx, level: level }),
-    },
-  ).catch(function () {});
 }
 
 function setExclusion(target, excluded) {
   if (!ME) return;
-  if (excluded) myExclusions[target] = true;
-  else delete myExclusions[target];
+  writeRoomOp({ kind: "exclusion", target: target, excluded: excluded });
   render();
-  fetch(
-    "/api/rooms/" +
-      ME.code +
-      "/exclusions?token=" +
-      encodeURIComponent(ME.token),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target: target, excluded: excluded }),
-    },
-  ).catch(function () {});
+}
+// Own exclusions are kept in both maps
+function applyExclusion(judgeId, target, excluded) {
+  if (!remoteExclusions[judgeId]) remoteExclusions[judgeId] = {};
+  var maps = [remoteExclusions[judgeId]];
+  if (judgeId === ME.judge_id) maps.push(myExclusions);
+  maps.forEach(function (m) {
+    if (excluded) m[target] = true;
+    else delete m[target];
+  });
 }
 
-// Offline judges are managed and scored only by the chair
+// Unsent deductions, exclusions and offline-judge changes, oldest first; offline judges are managed and scored only by the chair
+// {kind: "deduction", target, level}, {kind: "exclusion", target, excluded}, {kind: "judge", id, name}, {kind: "hidden", id, hidden},
+// {kind: "score", id, target, points}, {kind: "remove", id}
+var roomQueue = [];
+var roomInFlight = null;
+// Confirmed changes of this session, so a snapshot requested before a confirmation can't undo it (see resync())
+var roomAcked = [];
+function saveRoomState() {
+  if (!ME) return;
+  LS.set("opd.room." + ME.code, {
+    judges: offlineJudges,
+    scores: offlineScores,
+    deductions: deductions,
+    exclusions: myExclusions,
+    queue: roomQueue,
+  });
+}
+// Applies changes to the local state, on entry and again over whatever the server sends
+function applyRoomOps(ops) {
+  ops.forEach(function (op) {
+    if (op.kind === "deduction") {
+      deductions[op.target] = op.level;
+    } else if (op.kind === "exclusion") {
+      applyExclusion(ME.judge_id, op.target, op.excluded);
+    } else if (op.kind === "judge") {
+      var old = offlineJudges[op.id];
+      offlineJudges[op.id] = { name: op.name, hidden: !!(old && old.hidden) };
+    } else if (op.kind === "remove") {
+      delete offlineJudges[op.id];
+      delete offlineScores[op.id];
+    } else if (!offlineJudges[op.id]) {
+      return; // Removed meanwhile
+    } else if (op.kind === "hidden") {
+      offlineJudges[op.id].hidden = op.hidden;
+    } else {
+      if (!offlineScores[op.id]) offlineScores[op.id] = {};
+      if (op.points === null) delete offlineScores[op.id][op.target];
+      else offlineScores[op.id][op.target] = op.points;
+    }
+  });
+}
+function dropJudgeOps(id) {
+  roomQueue = roomQueue.filter(function (op) {
+    return op.id !== id;
+  });
+}
+// Saves locally first, then pushes; a repeated edit takes its predecessor's place, so a judge stays ahead of their scores
+function writeRoomOp(op) {
+  applyRoomOps([op]);
+  if (op.kind === "remove") dropJudgeOps(op.id);
+  var at = -1;
+  roomQueue.forEach(function (q, i) {
+    if (q.kind === op.kind && q.id === op.id && q.target === op.target) at = i;
+  });
+  if (at === -1) roomQueue.push(op);
+  else roomQueue[at] = op;
+  saveRoomState();
+  pending = pendingCount();
+  paintBar();
+  flushRoomOps();
+}
+function roomOpRequest(op) {
+  var path = "/offline-judges",
+    query = "",
+    method = "POST",
+    body = null;
+  if (op.kind === "deduction") {
+    path = "/deductions";
+    body = { speaker_idx: op.target, level: op.level };
+  } else if (op.kind === "exclusion") {
+    path = "/exclusions";
+    body = { target: op.target, excluded: op.excluded };
+  } else if (op.kind === "judge") body = { id: op.id, name: op.name };
+  else if (op.kind === "score") {
+    path = "/offline-scores";
+    body = { offline_id: op.id, target: op.target, points: op.points };
+  } else {
+    path += "/" + encodeURIComponent(op.id);
+    if (op.kind === "remove") method = "DELETE";
+    else {
+      path += "/hidden";
+      query = "hidden=" + op.hidden + "&";
+    }
+  }
+  var opts = { method: method };
+  if (body) {
+    opts.headers = { "Content-Type": "application/json" };
+    opts.body = JSON.stringify(body);
+  }
+  return {
+    url:
+      "/api/rooms/" +
+      ME.code +
+      path +
+      "?" +
+      query +
+      "token=" +
+      encodeURIComponent(ME.token),
+    opts: opts,
+  };
+}
+// Pushes queued changes one at a time, since a score needs its judge to exist on the server
+function flushRoomOps() {
+  if (!ME || ME.pendingCreate || roomInFlight || !roomQueue.length)
+    return;
+  var op = roomQueue[0];
+  roomInFlight = op;
+  var req = roomOpRequest(op);
+  // A hung request would block the queue
+  var abort = window.AbortController ? new AbortController() : null;
+  if (abort) req.opts.signal = abort.signal;
+  var abortTimer = setTimeout(function () {
+    if (abort) abort.abort();
+  }, 15000);
+  fetch(req.url, req.opts)
+    .then(function (r) {
+      // Rejected for good, e.g. the judge was removed on another device; retrying would block the queue
+      var rejected = [400, 403, 404, 422].indexOf(r.status) !== -1;
+      if (!r.ok && !rejected) throw new Error("http " + r.status);
+      clearTimeout(abortTimer);
+      if (roomInFlight !== op) return; // Left the room meanwhile
+      roomInFlight = null;
+      if (r.ok) roomAcked.push(op);
+      // Gone from the queue already if edited again since sending
+      var at = roomQueue.indexOf(op);
+      if (at !== -1) roomQueue.splice(at, 1);
+      saveRoomState();
+      pending = pendingCount();
+      paintBar();
+      flushRoomOps();
+    })
+    .catch(function () {
+      clearTimeout(abortTimer);
+      if (roomInFlight !== op) return;
+      roomInFlight = null;
+      scheduleFlush(3000); // Retry after a failed sync
+    });
+}
 function randomOfflineId() {
   return "off" + Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 function addOfflineJudge(name) {
   if (!ME || !ME.is_chair) return;
   var id = randomOfflineId();
-  offlineJudges[id] = { name: name, hidden: false };
+  writeRoomOp({ kind: "judge", id: id, name: name });
   render();
-  fetch(
-    "/api/rooms/" +
-      ME.code +
-      "/offline-judges?token=" +
-      encodeURIComponent(ME.token),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: id, name: name }),
-    },
-  ).catch(function () {});
   return id;
 }
 // Creates an offline judge and opens the Offline-Jurierende tab, which stays hidden until one exists
 function addOfflineJudgeAndOpenPanel() {
   addOfflineJudge("");
-  setDashboardView("offline");
+  if (isDesktopWidth()) setDashboardView("offline");
+  else showView("offlinem");
   render();
 }
 function renameOfflineJudge(id, name) {
   if (!ME || !ME.is_chair || !offlineJudges[id]) return;
-  offlineJudges[id].name = name;
   // No render() here: this fires on blur while Tab moves into a score field, and rebuilding would strand focus
-  fetch(
-    "/api/rooms/" +
-      ME.code +
-      "/offline-judges?token=" +
-      encodeURIComponent(ME.token),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: id, name: name }),
-    },
-  ).catch(function () {});
+  writeRoomOp({ kind: "judge", id: id, name: name });
 }
 function removeOfflineJudge(id) {
   if (!ME || !ME.is_chair) return;
-  delete offlineJudges[id];
-  delete offlineScores[id];
+  writeRoomOp({ kind: "remove", id: id });
   render();
-  fetch(
-    "/api/rooms/" +
-      ME.code +
-      "/offline-judges/" +
-      encodeURIComponent(id) +
-      "?token=" +
-      encodeURIComponent(ME.token),
-    { method: "DELETE" },
-  ).catch(function () {});
 }
 function setOfflineHidden(offlineId, hidden) {
   if (!ME || !ME.is_chair || !offlineJudges[offlineId]) return;
-  offlineJudges[offlineId].hidden = hidden;
+  writeRoomOp({ kind: "hidden", id: offlineId, hidden: hidden });
   render();
-  fetch(
-    "/api/rooms/" +
-      ME.code +
-      "/offline-judges/" +
-      encodeURIComponent(offlineId) +
-      "/hidden?hidden=" +
-      hidden +
-      "&token=" +
-      encodeURIComponent(ME.token),
-    { method: "POST" },
-  ).catch(function () {});
 }
 function setOfflineScore(offlineId, target, points) {
   if (!ME || !ME.is_chair) return;
-  if (!offlineScores[offlineId]) offlineScores[offlineId] = {};
-  if (points === null) delete offlineScores[offlineId][target];
-  else offlineScores[offlineId][target] = points;
-  fetch(
-    "/api/rooms/" +
-      ME.code +
-      "/offline-scores?token=" +
-      encodeURIComponent(ME.token),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        offline_id: offlineId,
-        target: target,
-        points: points,
-      }),
-    },
-  ).catch(function () {});
+  writeRoomOp({ kind: "score", id: offlineId, target: target, points: points });
 }
 
 function handleRemoved() {
@@ -1871,7 +1955,9 @@ function resetRoomState() {
   remoteExclusions = {};
   offlineJudges = {};
   offlineScores = {};
-  offlineJudgesOpen = false;
+  roomQueue = [];
+  roomInFlight = null;
+  roomAcked = [];
   hist = [];
   thist = [];
   cs = 0;
@@ -1989,7 +2075,7 @@ setInterval(function () {
       ws.send("ping");
     } catch (e) {}
   } else connect();
-  if (Object.keys(queue).length) flush();
+  if (pendingCount()) flush();
 }, 20000);
 
 var wakeLock = null;
@@ -2600,7 +2686,6 @@ function applyPickedRow(root) {
 
 // Chair
 var openSpread = {};
-var offlineJudgesOpen = false;
 var spreadOpen = false;
 // Room-wide results (spreads, dashboard, averages) are for the chair, or everyone once the chair shares them
 function canSeeRoomResults() {
@@ -2613,6 +2698,16 @@ function updateChairTab() {
   document.getElementById("tabChairLabel").textContent = ME.is_chair
     ? "Chair"
     : "Dashboard";
+}
+// Hidden until an offline judge exists; stays while its view is open, so a reload or removing the last judge doesn't strand it
+function updateOfflineTab() {
+  document
+    .getElementById("tabOffline")
+    .classList.toggle(
+      "hide",
+      !ME.is_chair ||
+        (!Object.keys(offlineJudges).length && view !== "offlinem"),
+    );
 }
 function hiddenToggleMessage(name, goingHidden) {
   return goingHidden
@@ -3397,22 +3492,6 @@ function chairJurySection() {
   var wrap = el("div");
   wrap.appendChild(juryTable(true));
 
-  var ojb = el(
-    "button",
-    "btn ghost",
-    offlineJudgesOpen ? "Offline-Jurierende ausblenden" : "Offline-Jurierende",
-  );
-  ojb.type = "button";
-  ojb.addEventListener("click", function () {
-    offlineJudgesOpen = !offlineJudgesOpen;
-    render();
-  });
-  wrap.appendChild(ojb);
-  if (offlineJudgesOpen) {
-    var ojWrap = el("div", "chairofflinewrap");
-    buildOfflineJuryTable(ojWrap);
-    wrap.appendChild(ojWrap);
-  }
   var ffr = el("button", "btn ghost", "Anzahl FFRs ändern");
   ffr.type = "button";
   ffr.addEventListener("click", openFreeSpeakersModal);
@@ -3422,8 +3501,6 @@ function chairJurySection() {
 // Mobile Chair tab: folder tabs (Spreads, Ergebnis, Ballot, Jury) for the chair; wings with the released dashboard get Spreads and Ergebnis
 function renderChair() {
   var root = document.getElementById("v-chair");
-  // The Jury tab's offline score fields would lose focus on a rebuild
-  if (dashEditGuard(root)) return;
   var summary = computeChairSummary();
   root.innerHTML = "";
   var sections = [
@@ -3509,7 +3586,8 @@ function effectiveDashboardView() {
 // Falls back to "namen" when a restored chair view is no longer reachable
 function effectiveMobileView() {
   if (view === "chair" && !ME.is_chair && !spreadOpen) return "namen";
-  if (view === "opentabm" && !ME.is_chair) return "namen";
+  if ((view === "opentabm" || view === "offlinem") && !ME.is_chair)
+    return "namen";
   return view;
 }
 
@@ -3563,6 +3641,7 @@ function applyLayoutMode() {
       "v-matrix",
       "v-chair",
       "v-opentabm",
+      "v-offlinem",
     ].forEach(function (id) {
       document.getElementById(id).classList.add("hide");
     });
@@ -3576,6 +3655,7 @@ function applyLayoutMode() {
     // Restore the dock when shrinking back to mobile, or there's no way to score
     document.getElementById("dock").classList.remove("hide");
     showView(effectiveMobileView());
+    updateOfflineTab();
     syncDockSpacer();
   }
 }
@@ -3783,6 +3863,8 @@ function initDashNavIcons() {
       b.insertBefore(tabIcon(DASHNAV_ICON_FROM[b.dataset.dv]), b.firstChild);
     },
   );
+  var offlineTab = document.getElementById("tabOffline");
+  offlineTab.insertBefore(tabIcon("offline"), offlineTab.firstChild);
   // Mobile Raum tab carries the same icon as the desktop Einstellungen tab, after the label
   document.getElementById("menuBtn").appendChild(tabIcon("settings"));
 }
@@ -5405,7 +5487,8 @@ function offlineExpectedCellCount() {
 function offlineFilledCount(id) {
   return Object.keys(offlineScores[id] || {}).length;
 }
-function buildOfflineJuryTable(container) {
+// short: phone-width speech and team labels
+function buildOfflineJuryTable(container, short) {
   container.innerHTML = "";
   var ids = Object.keys(offlineJudges);
   function addBtn() {
@@ -5436,7 +5519,7 @@ function buildOfflineJuryTable(container) {
   var table = el("table", "schnelltable schnellgrid offlinejurytable");
 
   var head = el("tr");
-  head.appendChild(el("th", "l", "Offline-Jurierende"));
+  head.appendChild(el("th", "l", short ? "Rede" : "Offline-Jurierende"));
   ids.forEach(function (id, col) {
     // Grey head band like the Jury card: frameless name field plus a remove button
     var th = el("th", "offlinejudgehead");
@@ -5490,7 +5573,11 @@ function buildOfflineJuryTable(container) {
 
   speakers.forEach(function (s, r) {
     var tr = el("tr", deductionLevel(s) ? "deducted" : null);
-    var lbl = el("td", "l", speakerLabel(s));
+    var lbl = el(
+      "td",
+      "l",
+      short ? shortLabel(speakerLabel(s)) : speakerLabel(s),
+    );
     var teamCls = teamClass(SPEAKERS[s].team);
     if (teamCls) lbl.classList.add(teamCls);
     tr.appendChild(lbl);
@@ -5509,7 +5596,10 @@ function buildOfflineJuryTable(container) {
 
   TEAMS.forEach(function (tm, t) {
     var tr = el("tr");
-    tr.appendChild(el("td", "l " + teamClass(t), "Teampunkte " + tm));
+    var teamAbbr = tm.replace("Regierung", "Reg").replace("Opposition", "Opp");
+    tr.appendChild(
+      el("td", "l " + teamClass(t), "Teampunkte " + (short ? teamAbbr : tm)),
+    );
     ids.forEach(function (id, col) {
       var td = el("td");
       var r = speakers.length + t;
@@ -5543,6 +5633,16 @@ function offlineOrderToggle() {
   });
   wrap.appendChild(b);
   return wrap;
+}
+// Mobile Offline tab (chair only): the same table without the tab strip
+function renderOfflineMobile() {
+  var root = document.getElementById("v-offlinem");
+  if (dashEditGuard(root)) return;
+  root.innerHTML = "";
+  root.appendChild(el("h2", "chairsubhead", "Offline-Jurierende"));
+  var container = el("div", "offlinejurywrap");
+  buildOfflineJuryTable(container, true);
+  root.appendChild(container);
 }
 function renderOfflineJudges() {
   var root = document.getElementById("v-offline");
@@ -6331,7 +6431,9 @@ function renderNamen() {
   if (title && ME) title.textContent = "Raum " + ME.code;
   if (dashEditGuard(list)) return;
   list.innerHTML = "";
-  list.appendChild(namenStage());
+  var stage = namenStage();
+  stage.appendChild(namenJuryCard());
+  list.appendChild(stage);
 }
 
 // One seat: a label and a name input, tab order following speaking order
@@ -6393,17 +6495,8 @@ function namenStage() {
   return stage;
 }
 
-// Desktop "Namen" view laid out like the room: facing teams with Fraktionsfrei below, Jury to the right, note at the bottom
-function renderNamenRoom() {
-  var root = document.getElementById("v-namenroom");
-  if (!root) return;
-  if (dashEditGuard(root)) return;
-  root.innerHTML = "";
-
-  var wrap = el("div", "roomview");
-  wrap.appendChild(el("h1", "roomtitle", "Raum " + ME.code));
-
-  var stage = namenStage();
+// Jury card of both Namen views: every judge, the chair's Wing/Trainee switches and the add button for offline judges
+function namenJuryCard() {
   var jury = el("div", "roomtable jury");
   jury.appendChild(el("div", "tname", "Jury"));
   Object.keys(peers).forEach(function (id) {
@@ -6432,7 +6525,8 @@ function renderNamenRoom() {
     }
     jury.appendChild(row);
   });
-  Object.keys(offlineJudges).forEach(function (id) {
+  Object.keys(offlineJudges).forEach(function (id, i) {
+    var name = offlineJudges[id].name || "Offline " + (i + 1);
     var j = offlineJudges[id];
     var row = el("div", "juryrow");
     row.appendChild(el("span", "dot off"));
@@ -6440,7 +6534,7 @@ function renderNamenRoom() {
       el(
         "span",
         "juryname",
-        j.name + " - Offline" + (j.hidden ? " - Trainee" : ""),
+        (j.name ? name + " - Offline" : name) + (j.hidden ? " - Trainee" : ""),
       ),
     );
     if (ME.is_chair) {
@@ -6451,7 +6545,7 @@ function renderNamenRoom() {
         ? "Wertung wieder in den Schnitt einbeziehen"
         : "Aus der Wertung nehmen (Punkte bleiben gespeichert, zählen aber nicht mehr in den Schnitt)";
       btn.addEventListener("click", function () {
-        confirmHiddenToggle(OFFLINE_ID_PREFIX + id, j.name, !j.hidden);
+        confirmHiddenToggle(OFFLINE_ID_PREFIX + id, name, !j.hidden);
       });
       row.appendChild(btn);
     }
@@ -6468,7 +6562,21 @@ function renderNamenRoom() {
     addOfflineBtn.addEventListener("click", addOfflineJudgeAndOpenPanel);
     jury.appendChild(addOfflineBtn);
   }
-  stage.appendChild(jury);
+  return jury;
+}
+
+// Desktop "Namen" view laid out like the room: facing teams with Fraktionsfrei below, Jury to the right, note at the bottom
+function renderNamenRoom() {
+  var root = document.getElementById("v-namenroom");
+  if (!root) return;
+  if (dashEditGuard(root)) return;
+  root.innerHTML = "";
+
+  var wrap = el("div", "roomview");
+  wrap.appendChild(el("h1", "roomtitle", "Raum " + ME.code));
+
+  var stage = namenStage();
+  stage.appendChild(namenJuryCard());
 
   wrap.appendChild(stage);
   wrap.appendChild(
@@ -7252,6 +7360,7 @@ function render() {
     if (mv === "matrix") renderMatrix();
     if (mv === "chair") renderChair();
     if (mv === "opentabm") renderOpenTab("v-opentabm");
+    if (mv === "offlinem") renderOfflineMobile();
   }
   paintBar();
 }
@@ -7398,6 +7507,8 @@ function startSession(s) {
     name: s.name,
     is_chair: s.is_chair,
   };
+  // Kept over a reload, or an offline room would never be promoted
+  if (s.pendingCreate) ME.pendingCreate = true;
   LS.set("opd.session." + s.code, ME);
   LS.set("opd.lastname", s.name);
   // Restore the last open view after a reload
@@ -7456,11 +7567,14 @@ function promoteOfflineRoom() {
       LS.del("opd.session." + oldCode);
       LS.del("opd.scores." + oldCode);
       LS.del("opd.queue." + oldCode);
+      LS.del("opd.room." + oldCode);
       LS.del("opd.notes." + oldCode);
       LS.del("opd.names." + oldCode);
 
       remote[s.judge_id] = Object.assign({}, remote[oldJudgeId] || {}, mine);
       delete remote[oldJudgeId];
+      remoteExclusions[s.judge_id] = remoteExclusions[oldJudgeId] || {};
+      delete remoteExclusions[oldJudgeId];
 
       ME = {
         code: s.code,
@@ -7471,6 +7585,7 @@ function promoteOfflineRoom() {
       };
       LS.set("opd.session." + ME.code, ME);
       saveLocal(); // Re-persists mine/queue under the new code
+      saveRoomState();
       LS.set("opd.notes." + ME.code, notes);
       LS.set("opd.names." + ME.code, speakerNames);
       recordRecentRoom(ME.code, ME.name, ME.is_chair);
@@ -7515,21 +7630,8 @@ function createOfflineRoom(name) {
     judge_id: "offline:" + uuid(),
     name: name,
     is_chair: true,
+    pendingCreate: true,
   });
-  ME.pendingCreate = true;
-  LS.set("opd.session." + ME.code, ME);
-  // Stop the connect() attempt startSession() already began
-  if (ws) {
-    try {
-      ws.close();
-    } catch (e) {}
-    ws = null;
-  }
-  if (wsTimer) {
-    clearTimeout(wsTimer);
-    wsTimer = null;
-  }
-  paintBar();
 }
 
 document.getElementById("btnCreate").addEventListener("click", function () {
@@ -7741,11 +7843,17 @@ function showView(v) {
       x.setAttribute("aria-pressed", String(x.dataset.t === view));
     },
   );
-  ["namen", "sheet", "team", "matrix", "chair", "opentabm"].forEach(
-    function (vv) {
-      document.getElementById("v-" + vv).classList.toggle("hide", vv !== view);
-    },
-  );
+  [
+    "namen",
+    "sheet",
+    "team",
+    "matrix",
+    "chair",
+    "opentabm",
+    "offlinem",
+  ].forEach(function (vv) {
+    document.getElementById("v-" + vv).classList.toggle("hide", vv !== view);
+  });
   document
     .getElementById("dockSheet")
     .classList.toggle("hide", view !== "sheet");

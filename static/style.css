@@ -1176,6 +1176,14 @@ p.note {
   padding: 6px 2px;
   cursor: pointer;
 }
+/* The chair's six tabs on very narrow phones */
+@media (max-width: 350px) {
+  .tabs button {
+    padding-left: 0;
+    padding-right: 0;
+    font-size: 10px;
+  }
+}
 /* Active tab covers the strip's top rule to join the view above, like a pressed .dashnav tab */
 .tabs button[aria-pressed="true"] {
   background: var(--paper);
@@ -2536,8 +2544,7 @@ tr.deducted td.l {
   cursor: pointer;
   padding: 2px 4px;
 }
-.chairofflinewrap {
-  margin-top: 12px;
+#v-offlinem .offlinejurywrap {
   overflow-x: auto;
 }
 /* Same first-column share in both tables so Rede and Team line up; long names wrap instead of widening it */
@@ -3112,6 +3119,10 @@ body.blattresizing .blattcol {
 }
 #namenList .namenside {
   gap: 8px;
+}
+/* Below the speakers here, so no offset to level it with the name cards */
+#namenList .roomstage > .jury {
+  margin-top: 0;
 }
 #namenList .namensidehead {
   font-size: 12px;
