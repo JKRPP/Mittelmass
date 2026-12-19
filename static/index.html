@@ -122,13 +122,16 @@
             </g>
           </svg>
         </div>
-        <!-- Shared heading over the entry card and the recent-rooms table (side by side on desktop) -->
         <div class="lobbymain">
-        <h2 class="lobbyhead" data-i18n="lobby.join"></h2>
-        <!-- Mobile only, and only with recent rooms: one pane at a time instead of stacking them -->
+        <!-- Mobile shows one pane per tab; desktop has the heading over the entry card and the last two tabs over the right column -->
         <div class="dashtabs lobbytabs" id="lobbyTabs">
-          <button type="button" data-lt="new" aria-pressed="true" data-i18n="lobby.tabNew"></button>
-          <button type="button" data-lt="recent" aria-pressed="false" data-i18n="lobby.tabRecent"></button>
+          <h2 class="lobbyhead" data-i18n="lobby.join"></h2>
+          <button type="button" id="ltNew" data-lt="new" aria-pressed="true" data-i18n="lobby.tabNew"></button>
+          <button type="button" id="ltRecent" data-lt="recent" aria-pressed="false">
+            <span class="ltnarrow" data-i18n="lobby.tabRecent"></span>
+            <span class="ltwide" data-i18n="lobby.recentHeading"></span>
+          </button>
+          <button type="button" id="ltOpentab" data-lt="ot" aria-pressed="false" data-i18n="lobby.tabOpentab"></button>
         </div>
         <div class="lobbyrow">
         <div class="card lobbycard">
@@ -147,6 +150,7 @@
           <div id="lobbyCreate">
             <label
               class="sub"
+              id="rcLabel"
               for="rc"
               style="display: block; margin-bottom: 6px"
               data-i18n="lobby.roomCode"
@@ -170,8 +174,28 @@
         </div>
         <!-- Recent rooms as a table; beside the card on desktop (lobby-mode), below it on mobile -->
         <div id="lobbyRecent" class="lobbyrecent hide">
-          <div class="sub lobbyrecentlbl" data-i18n="lobby.recentHeading"></div>
           <div id="lobbyRecentList" class="lobbyrecentscroll"></div>
+        </div>
+        <!-- Tournaments are filled by renderLobbyOpentab(); the form is static so a rebuild never clears it -->
+        <div id="lobbyOpentab" class="lobbyrecent hide">
+          <div id="otTournaments"></div>
+          <button type="button" class="btn ghost hide" id="otAddLink" data-i18n="opentab.addLink"></button>
+          <div id="otLinkForm" class="otlinkform">
+            <p class="note" data-i18n="opentab.lobbyIntro"></p>
+            <label class="sub" for="otLink" data-i18n="opentab.privateLink"></label>
+            <input
+              type="text"
+              id="otLink"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              inputmode="url"
+              placeholder="https://tabs.debateresult.com/register/…"
+            />
+            <button type="button" class="btn" id="otConnect" data-i18n="opentab.connect"></button>
+            <div class="err" id="otLinkErr"></div>
+            <button type="button" class="juryab hide" id="otCancelLink" data-i18n="common.cancel"></button>
+          </div>
         </div>
         </div>
         </div>

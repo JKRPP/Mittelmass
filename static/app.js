@@ -676,6 +676,61 @@ function otForgetToken(tournamentId) {
   delete all[tournamentId];
   LS.set("opd.opentab.tokens", all);
 }
+// Tournaments registered on this device by tournament_id: {apiBase, participantId, added, name, person, rounds, nextRound, ballots, loaded}
+function otLoadTournaments() {
+  return LS.get("opd.opentab.tournaments", {}) || {};
+}
+function otSaveTournament(tournamentId, changes) {
+  var all = otLoadTournaments();
+  all[tournamentId] = Object.assign({}, all[tournamentId], changes);
+  LS.set("opd.opentab.tournaments", all);
+}
+function otForgetTournament(tournamentId) {
+  var all = otLoadTournaments();
+  delete all[tournamentId];
+  LS.set("opd.opentab.tournaments", all);
+  otForgetToken(tournamentId);
+}
+// Keeps a registration's token and lists its tournament in the lobby
+function otSaveRegistration(apiBase, reg) {
+  otSaveToken(reg.tournament_id, reg.token);
+  if (!reg.participant_id) return;
+  otSaveTournament(reg.tournament_id, {
+    apiBase: apiBase,
+    participantId: reg.participant_id,
+    added: Date.now(),
+  });
+}
+// Ties a room to an OpenTab debate before it is opened; loadLocal() fills in the missing fields
+function otLinkRoom(code, link) {
+  var key = "opd.opentab." + code;
+  if (!link || (LS.get(key, null) || {}).debateId) return;
+  LS.set(key, link);
+}
+// Code of the room on this device that belongs to an OpenTab debate, or null; the most recently opened one wins
+function otRoomForDebate(debateId) {
+  var lastOpened = {};
+  (LS.get("opd.recent", []) || []).forEach(function (r) {
+    lastOpened[r.code] = r.ts;
+  });
+  var codes = [];
+  try {
+    Object.keys(localStorage).forEach(function (k) {
+      var m = k.match(/^opd\.opentab\.([A-Z0-9]{4})$/);
+      if (m) codes.push(m[1]);
+    });
+  } catch (e) {}
+  codes = codes.filter(function (code) {
+    return (
+      (LS.get("opd.opentab." + code, null) || {}).debateId === debateId &&
+      (LS.get("opd.session." + code, null) || {}).token
+    );
+  });
+  codes.sort(function (a, b) {
+    return (lastOpened[b] || 0) - (lastOpened[a] || 0);
+  });
+  return codes[0] || null;
+}
 // Tournament of a pasted ballot URL without a saved token, so the view shows the registration step (never persisted)
 var otPendingTournamentId = null;
 var otPendingDebateId = null;
@@ -837,9 +892,14 @@ function otExtractTournamentId(url) {
   return m ? m[1] : "";
 }
 // OpenTab requests go through our /opentab/proxy, since OpenTab's CORS disallows the Authorization header;
-// non-2xx responses and missing fields throw instead of being guessed at
+// non-2xx responses and missing fields throw instead of being guessed at.
+// The lobby has no room to authorize with and uses a proxy limited to registering and reading
 function otRequest(method, url, body, token) {
-  return fetch("/api/rooms/" + ME.code + "/opentab/proxy?token=" + ME.token, {
+  var proxy =
+    ME && ME.is_chair && !ME.pendingCreate
+      ? "/api/rooms/" + ME.code + "/opentab/proxy?token=" + ME.token
+      : "/api/opentab/proxy";
+  return fetch(proxy, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -878,6 +938,21 @@ function otRegister(apiBase, secret) {
   }).then(function (data) {
     if (!data || !data.token || !data.tournament_id) {
       throw new Error(i18n("opentab.errResponse", { path: "/api/register" }));
+    }
+    return data;
+  });
+}
+function otGetParticipant(apiBase, token, participantId) {
+  return otRequest(
+    "GET",
+    apiBase + "/api/participant/" + participantId,
+    undefined,
+    token,
+  ).then(function (data) {
+    if (!data || !Array.isArray(data.rounds)) {
+      throw new Error(
+        i18n("opentab.errResponse", { path: "/api/participant/:id" }),
+      );
     }
     return data;
   });
@@ -2198,7 +2273,10 @@ window.addEventListener("focus", resume);
 var resizeTimer = null;
 window.addEventListener("resize", function () {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(render, 150);
+  resizeTimer = setTimeout(function () {
+    if (ME) render();
+    else renderLobbyTabs();
+  }, 150);
 });
 setInterval(function () {
   if (!ME) return;
@@ -7479,9 +7557,11 @@ function otHandleStaleToken(tournamentId, debateId, apiBase) {
   otPendingTournamentId = tournamentId;
   otPendingDebateId = debateId;
   otPendingApiBase = apiBase;
+  // The debate stays known, so the lobby still finds this room for its ballot
   otState = {
-    debateId: "",
-    tournamentId: "",
+    debateId: debateId,
+    tournamentId: tournamentId,
+    apiBase: apiBase,
     ballot: null,
     judgeMap: {},
     teamSpeakerUuid: {},
@@ -7559,7 +7639,7 @@ function otDoRegisterAndConnect(root) {
   otStatusMsg(root, i18n("opentab.connecting"), false);
   otRegister(apiBase, secret)
     .then(function (reg) {
-      otSaveToken(tournamentId, reg.token);
+      otSaveRegistration(apiBase, reg);
       return otGetDebate(apiBase, reg.token, debateId);
     })
     .then(function (ballot) {
@@ -8036,17 +8116,12 @@ function touchRecentRoom() {
 }
 // Lobby table of recent rooms in the schnellgrid look; a click (or Enter) on a row rejoins that room
 function renderRecentRooms() {
-  var wrap = document.getElementById("lobbyRecent");
   var list = document.getElementById("lobbyRecentList");
   var here = urlCode();
   var rooms = (LS.get("opd.recent", []) || []).filter(function (r) {
     return r.code !== here;
   });
-  wrap.classList.toggle("hide", rooms.length === 0);
-  // Lets the desktop lobby widen the shared "Raum beitreten" block only when the table is there
-  document
-    .getElementById("v-lobby")
-    .classList.toggle("hasrecent", rooms.length > 0);
+  lobbyHasRecent = rooms.length > 0;
   list.innerHTML = "";
   if (!rooms.length) return;
   var table = el("table", "schnelltable schnellgrid recenttable");
@@ -8094,16 +8169,468 @@ function renderRecentRooms() {
   });
   list.appendChild(table);
 }
-// Mobile lobby tabs: Neuer Raum (entry card) or Vorherige Räume (recent table); desktop CSS shows both side by side
+// Lobby tabs: Neuer Raum (entry card), Vorherige Räume, Opentab; desktop always shows the entry card, so only the last two switch there
+var lobbyTab = "new";
+var lobbyHasRecent = false;
+// OpenTab debate the code field is being filled in for, set by "Code eingeben" on a wing's ballot
+var lobbyJoinLink = null;
+function setLobbyTab(tab) {
+  lobbyTab = tab;
+  setLobbyJoinLink(null);
+  renderLobbyTabs();
+}
+function setLobbyJoinLink(link, round) {
+  lobbyJoinLink = link;
+  document.getElementById("rcLabel").textContent = link
+    ? i18n("lobby.roomCodeFor", { n: round })
+    : i18n("lobby.roomCode");
+}
+function renderLobbyTabs() {
+  // A room link is for joining that room, so OpenTab stays out of the way there
+  var hasOt = !urlCode();
+  var pane = lobbyTab;
+  if (pane === "ot" && !hasOt) pane = "new";
+  if (pane === "recent" && !lobbyHasRecent) pane = "new";
+  if (pane === "new" && !isMobileViewport())
+    pane = lobbyHasRecent ? "recent" : hasOt ? "ot" : "new";
+  var lobby = document.getElementById("v-lobby");
+  lobby.classList.toggle("hastabs", hasOt || lobbyHasRecent);
+  lobby.classList.toggle("lt-new", pane === "new");
+  [].forEach.call(
+    document.querySelectorAll("#lobbyTabs button[data-lt]"),
+    function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.lt === pane));
+    },
+  );
+  document.getElementById("ltRecent").classList.toggle("hide", !lobbyHasRecent);
+  document.getElementById("ltOpentab").classList.toggle("hide", !hasOt);
+  document
+    .getElementById("lobbyRecent")
+    .classList.toggle("hide", pane !== "recent");
+  document
+    .getElementById("lobbyOpentab")
+    .classList.toggle("hide", pane !== "ot");
+  if (pane === "ot") {
+    renderLobbyOpentab();
+    otRefreshOpenTournaments();
+  }
+}
 document.getElementById("lobbyTabs").addEventListener("click", function (e) {
   var b = e.target.closest("button[data-lt]");
   if (!b) return;
-  [].forEach.call(this.querySelectorAll("button[data-lt]"), function (x) {
-    x.setAttribute("aria-pressed", String(x === b));
+  LS.set("opd.lobbyTab", b.dataset.lt);
+  setLobbyTab(b.dataset.lt);
+});
+
+// Lobby OpenTab pane: every tournament registered on this device with the judge's ballots
+var otTournamentOpen = {}; // tournament_id -> unfolded or not; by default only the newest is
+var otTournamentLoading = {};
+var otTournamentError = {};
+var otAddingLink = false;
+var otCreatingRoom = false;
+// Longest judge name the server takes, see CreateRoom in server.py
+var NAME_MAX = 60;
+// Unfolded tournaments older than this are reloaded when the pane is shown
+var OT_STALE_MS = 60000;
+function otTournamentIds() {
+  var all = otLoadTournaments();
+  return Object.keys(all).sort(function (a, b) {
+    return all[b].added - all[a].added;
   });
-  document
-    .getElementById("v-lobby")
-    .classList.toggle("lt-recent", b.dataset.lt === "recent");
+}
+function otIsTournamentOpen(id) {
+  return id in otTournamentOpen
+    ? otTournamentOpen[id]
+    : id === otTournamentIds()[0];
+}
+// fetch() rejects with a TypeError when our own server can't be reached
+function otErrorText(err) {
+  return err instanceof TypeError
+    ? i18n("lobby.serverDownTitle")
+    : err.message || String(err);
+}
+// The judge's ballots from GET /api/participant/:id, latest round first; undrawn rounds and those without a ballot are left out
+function otRoundsFrom(rounds) {
+  return rounds
+    .filter(function (r) {
+      var role = r.participant_role;
+      return (
+        role &&
+        (role.role === "President" || role.role === "Adjudicator") &&
+        role.debate
+      );
+    })
+    .map(function (r) {
+      var debate = r.participant_role.debate;
+      return {
+        n: r.index + 1,
+        debateId: debate.uuid,
+        isChair: r.participant_role.role === "President",
+        venue: debate.venue ? debate.venue.name : "",
+      };
+    })
+    .sort(function (a, b) {
+      return b.n - a.n;
+    });
+}
+// Number of the first round whose draw isn't released yet, or null
+function otNextRoundFrom(rounds) {
+  var ahead = rounds
+    .filter(function (r) {
+      return !r.participant_role;
+    })
+    .map(function (r) {
+      return r.index + 1;
+    });
+  return ahead.length ? Math.min.apply(null, ahead) : null;
+}
+function otRefreshOpenTournaments() {
+  var all = otLoadTournaments();
+  Object.keys(all).forEach(function (id) {
+    if (!otIsTournamentOpen(id)) return;
+    if (Date.now() - (all[id].loaded || 0) > OT_STALE_MS) otLoadRounds(id);
+  });
+}
+// Reloads a tournament's rounds, then the ballots behind them for the team names
+function otLoadRounds(id) {
+  var t = otLoadTournaments()[id];
+  if (!t || otTournamentLoading[id]) return;
+  var token = otLoadTokens()[id];
+  if (!token) {
+    otTournamentError[id] = i18n("opentab.errExpired");
+    renderLobbyOpentab();
+    return;
+  }
+  otTournamentLoading[id] = true;
+  delete otTournamentError[id];
+  renderLobbyOpentab();
+  otGetParticipant(t.apiBase, token, t.participantId)
+    .then(
+      function (p) {
+        // Removed while loading
+        if (!otLoadTournaments()[id]) return null;
+        var rounds = otRoundsFrom(p.rounds);
+        otSaveTournament(id, {
+          name: p.tournament_name,
+          person: p.name,
+          rounds: rounds,
+          nextRound: otNextRoundFrom(p.rounds),
+          loaded: Date.now(),
+        });
+        renderLobbyOpentab();
+        return Promise.all(
+          rounds.map(function (r) {
+            return otGetDebate(t.apiBase, token, r.debateId).then(
+              function (ballot) {
+                var cur = otLoadTournaments()[id];
+                if (!cur) return;
+                var ballots = Object.assign({}, cur.ballots);
+                ballots[r.debateId] = ballot;
+                otSaveTournament(id, { ballots: ballots });
+              },
+            );
+          }),
+        );
+      },
+      function (err) {
+        if (!otIsAuthError(err)) throw err;
+        otForgetToken(id);
+        throw new Error(i18n("opentab.errExpired"));
+      },
+    )
+    .catch(function (err) {
+      otTournamentError[id] = otErrorText(err);
+    })
+    .then(function () {
+      delete otTournamentLoading[id];
+      renderLobbyOpentab();
+    });
+}
+// Opens a room for a ballot with the ballot connected; falls back to the last loaded ballot if OpenTab doesn't answer
+function otCreateRoomFor(id, round, btn) {
+  if (otCreatingRoom) return;
+  otCreatingRoom = true;
+  btn.disabled = true;
+  delete otTournamentError[id];
+  var t = otLoadTournaments()[id];
+  function fail(msg) {
+    otTournamentError[id] = msg;
+    renderLobbyOpentab();
+  }
+  otGetDebate(t.apiBase, otLoadTokens()[id], round.debateId)
+    .catch(function (err) {
+      var cached = (t.ballots || {})[round.debateId];
+      if (!cached) throw err;
+      return cached;
+    })
+    .then(function (ballot) {
+      // The judge opened another room meanwhile
+      if (ME) return null;
+      return createRoom(t.person.slice(0, NAME_MAX), btn, fail, {
+        debateId: round.debateId,
+        tournamentId: id,
+        apiBase: t.apiBase,
+        ballot: ballot,
+      });
+    })
+    .catch(function (err) {
+      fail(otErrorText(err));
+    })
+    .then(function () {
+      otCreatingRoom = false;
+    });
+}
+// Wings join by the chair's code; the link lets the list reopen that room later
+function otEnterCodeFor(id, round) {
+  if (isMobileViewport()) setLobbyTab("new");
+  setLobbyJoinLink(
+    {
+      debateId: round.debateId,
+      tournamentId: id,
+      apiBase: otLoadTournaments()[id].apiBase,
+    },
+    round.n,
+  );
+  document.getElementById("rc").focus();
+}
+// For debates whose chair doesn't use the app; asks first, since the chair may already have a room
+function otConfirmWingRoom(id, round, btn) {
+  openConfirmModal({
+    title: i18n("opentab.wingRoomTitle", { n: round.n }),
+    text: i18n("opentab.wingRoomText"),
+    confirmLabel: i18n("opentab.createRoom"),
+    onConfirm: function () {
+      otCreateRoomFor(id, round, btn);
+    },
+  });
+}
+// Unties a room from its debate on this device, e.g. when the chair opened one after all; the room itself stays
+function otConfirmUnlinkRoom(code, round) {
+  openConfirmModal({
+    title: i18n("opentab.unlinkRoomTitle", { code: code, n: round.n }),
+    text: i18n("opentab.unlinkRoomText", { code: code }),
+    confirmLabel: i18n("common.remove"),
+    onConfirm: function () {
+      LS.del("opd.opentab." + code);
+      renderLobbyOpentab();
+    },
+  });
+}
+// "Raum" cell of a ballot: reopen or unlink its room, or create one; wings can also enter the chair's code
+function otRoomCell(id, round, isCurrent) {
+  var cell = el("td");
+  function add(label, onClick) {
+    var btn = el("button", "otcellbtn", label);
+    btn.type = "button";
+    btn.addEventListener("click", function () {
+      onClick(btn);
+    });
+    cell.appendChild(btn);
+    return btn;
+  }
+  var code = otRoomForDebate(round.debateId);
+  if (code) {
+    add(i18n("opentab.openRoom", { code: code }), function () {
+      rejoinRecentRoom(code);
+    });
+    cell.className = "otstack";
+    add(i18n("opentab.unlinkRoom"), function () {
+      otConfirmUnlinkRoom(code, round);
+    }).classList.add("quiet");
+  } else if (round.isChair) {
+    var create = add(i18n("opentab.createRoom"), function (btn) {
+      otCreateRoomFor(id, round, btn);
+    });
+    if (isCurrent) create.classList.add("primary");
+  } else {
+    cell.className = "otstack";
+    add(i18n("opentab.enterCode"), function () {
+      otEnterCodeFor(id, round);
+    });
+    add(i18n("opentab.createRoom"), function (btn) {
+      otConfirmWingRoom(id, round, btn);
+    });
+  }
+  return cell;
+}
+function otRoundsTable(id, t, isNewest) {
+  var wide = !isMobileViewport();
+  var table = el("table", "schnelltable schnellgrid otgrid otrounds");
+  var head = el("tr");
+  head.appendChild(
+    el(
+      "th",
+      "otnum",
+      wide ? i18n("opentab.round") : i18n("opentab.roundShort"),
+    ),
+  );
+  head.appendChild(el("th", "l", i18n("common.ballot")));
+  if (wide) {
+    head.appendChild(el("th", "otrole", i18n("common.role")));
+    head.appendChild(el("th", "otvenue", i18n("opentab.venue")));
+  }
+  head.appendChild(el("th", "otroom", i18n("opentab.room")));
+  table.appendChild(head);
+  t.rounds.forEach(function (round, i) {
+    var ballot = (t.ballots || {})[round.debateId];
+    var role = round.isChair ? i18n("role.chair") : i18n("role.wing");
+    var tr = el("tr");
+    tr.appendChild(el("td", null, String(round.n)));
+    var name = el("td", "l");
+    name.appendChild(
+      el(
+        "div",
+        "otteams",
+        ballot
+          ? i18n("opentab.versus", {
+              gov: ballot.government ? ballot.government.name : "?",
+              opp: ballot.opposition ? ballot.opposition.name : "?",
+            })
+          : "…",
+      ),
+    );
+    if (!wide) {
+      name.appendChild(
+        el("div", null, role + (round.venue ? " · " + round.venue : "")),
+      );
+    }
+    tr.appendChild(name);
+    if (wide) {
+      tr.appendChild(el("td", null, role));
+      tr.appendChild(el("td", null, round.venue || "-"));
+    }
+    tr.appendChild(otRoomCell(id, round, isNewest && i === 0));
+    table.appendChild(tr);
+  });
+  return table;
+}
+function otTournamentSection(id, t, isNewest) {
+  var open = otIsTournamentOpen(id);
+  var tournamentName = t.name || i18n("opentab.unnamed");
+  var sec = el("div", "ottour");
+  var head = el("div", "ottourhead");
+  var toggle = el("button", "ottourtoggle");
+  toggle.type = "button";
+  toggle.id = "ottour-" + id;
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.appendChild(el("span", "otchev"));
+  var title = el("span");
+  title.appendChild(el("b", null, tournamentName));
+  if (t.person) title.appendChild(el("span", "ottourperson", t.person));
+  toggle.appendChild(title);
+  toggle.addEventListener("click", function () {
+    otTournamentOpen[id] = !open;
+    renderLobbyOpentab();
+    otRefreshOpenTournaments();
+  });
+  head.appendChild(toggle);
+  sec.appendChild(head);
+  if (!open) return sec;
+
+  var reload = el("button", "juryab", i18n("opentab.reloadRounds"));
+  reload.type = "button";
+  reload.addEventListener("click", function () {
+    otLoadRounds(id);
+  });
+  head.appendChild(reload);
+  var remove = el("button", "juryab", i18n("opentab.disconnect"));
+  remove.type = "button";
+  remove.addEventListener("click", function () {
+    openConfirmModal({
+      text: i18n("opentab.confirmRemove", { name: tournamentName }),
+      confirmLabel: i18n("opentab.disconnect"),
+      onConfirm: function () {
+        otForgetTournament(id);
+        delete otTournamentOpen[id];
+        delete otTournamentError[id];
+        renderLobbyOpentab();
+      },
+    });
+  });
+  head.appendChild(remove);
+
+  if (t.rounds && t.rounds.length)
+    sec.appendChild(otRoundsTable(id, t, isNewest));
+  var note = otTournamentLoading[id]
+    ? i18n("opentab.refreshing")
+    : t.nextRound
+      ? i18n("opentab.nextRound", { n: t.nextRound })
+      : t.rounds && !t.rounds.length
+        ? i18n("opentab.noBallots")
+        : "";
+  if (note) sec.appendChild(el("div", "otstatus", note));
+  if (otTournamentError[id])
+    sec.appendChild(el("div", "otstatus error", otTournamentError[id]));
+  return sec;
+}
+function renderLobbyOpentab() {
+  var list = document.getElementById("otTournaments");
+  // A rebuild would otherwise drop keyboard focus from the toggle that caused it
+  var focused = list.contains(document.activeElement)
+    ? document.activeElement.id
+    : "";
+  var all = otLoadTournaments();
+  var ids = otTournamentIds();
+  list.innerHTML = "";
+  ids.forEach(function (id, i) {
+    list.appendChild(otTournamentSection(id, all[id], i === 0));
+  });
+  if (focused && document.getElementById(focused))
+    document.getElementById(focused).focus();
+  var showForm = otAddingLink || !ids.length;
+  document.getElementById("otLinkForm").classList.toggle("hide", !showForm);
+  document.getElementById("otAddLink").classList.toggle("hide", showForm);
+  document.getElementById("otCancelLink").classList.toggle("hide", !ids.length);
+}
+function otShowLinkForm(show) {
+  otAddingLink = show;
+  document.getElementById("otLinkErr").textContent = "";
+  renderLobbyOpentab();
+  if (show) document.getElementById("otLink").focus();
+}
+document.getElementById("otAddLink").addEventListener("click", function () {
+  otShowLinkForm(true);
+});
+document.getElementById("otCancelLink").addEventListener("click", function () {
+  otShowLinkForm(false);
+});
+document.getElementById("otLink").addEventListener("keydown", function (e) {
+  if (e.key === "Enter") document.getElementById("otConnect").click();
+});
+// Registers with a pasted private link and puts its tournament on top of the list
+document.getElementById("otConnect").addEventListener("click", function () {
+  var btn = this;
+  var input = document.getElementById("otLink");
+  var errBox = document.getElementById("otLinkErr");
+  var url = input.value.trim();
+  var apiBase = otApiBaseFor(url);
+  errBox.textContent = "";
+  if (!/\/register\/[^/]/.test(url)) {
+    errBox.textContent = i18n("opentab.errPrivateLink");
+    return;
+  }
+  if (!apiBase) {
+    errBox.textContent = otUnknownServerMsg(url);
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = i18n("opentab.connecting");
+  otRegister(apiBase, otExtractSecret(url))
+    .then(function (reg) {
+      otSaveRegistration(apiBase, reg);
+      otTournamentOpen = {};
+      input.value = "";
+      otAddingLink = false;
+      renderLobbyOpentab();
+      otLoadRounds(reg.tournament_id);
+    })
+    .catch(function (err) {
+      errBox.textContent = otErrorText(err);
+    })
+    .then(function () {
+      btn.disabled = false;
+      btn.textContent = i18n("opentab.connect");
+    });
 });
 function rejoinRecentRoom(code) {
   var sess = LS.get("opd.session." + code, null);
@@ -8140,6 +8667,7 @@ function showLobby() {
   var last = LS.get("opd.lastname", "");
   if (last) document.getElementById("nm").value = last;
   renderRecentRooms();
+  setLobbyTab(LS.get("opd.lobbyTab", "new"));
   setTimeout(function () {
     document.getElementById("nm").focus();
   }, 100);
@@ -8213,6 +8741,7 @@ function promoteOfflineRoom() {
       LS.del("opd.room." + oldCode);
       LS.del("opd.notes." + oldCode);
       LS.del("opd.names." + oldCode);
+      LS.del("opd.opentab." + oldCode);
 
       remote[s.judge_id] = Object.assign({}, remote[oldJudgeId] || {}, mine);
       delete remote[oldJudgeId];
@@ -8231,6 +8760,12 @@ function promoteOfflineRoom() {
       saveRoomState();
       LS.set("opd.notes." + ME.code, notes);
       LS.set("opd.names." + ME.code, speakerNames);
+      // The judge map still points at the offline room's judge id
+      Object.keys(otState.judgeMap).forEach(function (uuid) {
+        if (otState.judgeMap[uuid] === oldJudgeId)
+          otState.judgeMap[uuid] = ME.judge_id;
+      });
+      LS.set("opd.opentab." + ME.code, otState);
       recordRecentRoom(ME.code, ME.name, ME.is_chair);
 
       setHistoryUrl("replaceState", { room: ME.code }, "/r/" + ME.code);
@@ -8251,21 +8786,23 @@ function lobbyErr(msg) {
 }
 
 // Offered only when creating a room fails for lack of connectivity, not when the server rejects it
-function openOfflineRoomModal(name) {
+function openOfflineRoomModal(name, link) {
   openConfirmModal({
     title: i18n("lobby.serverDownTitle"),
     text: i18n("lobby.serverDownText"),
     confirmLabel: i18n("lobby.createOffline"),
     onConfirm: function () {
-      createOfflineRoom(name);
+      createOfflineRoom(name, link);
     },
   });
 }
 
 // Fabricates a room identity shaped like POST /api/rooms' response, with a code that can't collide (see genOfflineCode())
-function createOfflineRoom(name) {
+function createOfflineRoom(name, link) {
+  var code = genOfflineCode();
+  otLinkRoom(code, link);
   startSession({
-    code: genOfflineCode(),
+    code: code,
     token: "offline:" + uuid(),
     judge_id: "offline:" + uuid(),
     name: name,
@@ -8281,7 +8818,10 @@ document.getElementById("btnCreate").addEventListener("click", function () {
     return;
   }
   lobbyErr("");
-  var btn = document.getElementById("btnCreate");
+  createRoom(name, this, lobbyErr);
+});
+// Creates a room and opens it; showErr(msg) reports a rejection, link optionally ties the room to an OpenTab debate
+function createRoom(name, btn, showErr, link) {
   var label = btn.textContent;
   btn.disabled = true;
   btn.textContent = i18n("lobby.connecting");
@@ -8289,7 +8829,7 @@ document.getElementById("btnCreate").addEventListener("click", function () {
     btn.disabled = false;
     btn.textContent = label;
   }
-  fetch("/api/rooms", {
+  return fetch("/api/rooms", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name: name, client_id: CLIENT_ID }),
@@ -8297,21 +8837,24 @@ document.getElementById("btnCreate").addEventListener("click", function () {
     .then(function (r) {
       if (!r.ok) {
         restore();
-        lobbyErr(i18n("lobby.errCreate", { status: r.status }));
+        showErr(i18n("lobby.errCreate", { status: r.status }));
         return null;
       }
       return r.json();
     })
     .then(function (data) {
-      if (data) startSession(data); // Navigates away, so no need to restore the button
+      if (!data) return;
+      restore();
+      otLinkRoom(data.code, link);
+      startSession(data);
     })
     .catch(function () {
       // fetch() rejected: no connectivity rather than a server error
       restore();
-      openOfflineRoomModal(name);
+      openOfflineRoomModal(name, link);
     });
-});
-function doJoin(code) {
+}
+function doJoin(code, link) {
   var name = document.getElementById("nm").value.trim();
   if (!name) {
     lobbyErr(i18n("lobby.errName"));
@@ -8333,7 +8876,10 @@ function doJoin(code) {
       if (!r.ok) throw new Error(i18n("lobby.errJoin"));
       return r.json();
     })
-    .then(startSession)
+    .then(function (data) {
+      otLinkRoom(data.code, link);
+      startSession(data);
+    })
     .catch(function (e) {
       lobbyErr(e.message || i18n("lobby.errJoin"));
     });
@@ -8355,7 +8901,7 @@ document.getElementById("btnJoinCode").addEventListener("click", function () {
     });
     return;
   }
-  doJoin(code);
+  doJoin(code, lobbyJoinLink);
 });
 document.getElementById("rc").addEventListener("input", function () {
   this.value = this.value.toUpperCase();

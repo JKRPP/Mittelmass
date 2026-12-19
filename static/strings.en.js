@@ -126,15 +126,17 @@ var STRINGS_EN = {
   "lobby.join": "Join room",
   "lobby.tabNew": "New room",
   "lobby.tabRecent": "Previous rooms",
+  "lobby.tabOpentab": "Opentab",
   "lobby.joiningRoom": "You are entering room {code}.",
   "lobby.yourName": "Your name",
   "lobby.roomCode": "Room code",
+  "lobby.roomCodeFor": "Room code for round {n}",
   "lobby.roomCodeExample": "e.g. K7QM",
   "lobby.joinButton": "Join",
   "lobby.createButton": "Create new room",
   "lobby.install": "Install as an app",
   "lobby.installNote":
-    "Open your browser's menu and select \"Add to home screen\" or \"Install app\".",
+    'Open your browser\'s menu and select "Add to home screen" or "Install app".',
   "lobby.recentHeading": "Recently joined",
   "lobby.recentCode": "Code",
   "lobby.recentJudges": "Adjudicators",
@@ -405,6 +407,32 @@ var STRINGS_EN = {
   "print.general": "General",
 
   // OpenTab
+  "opentab.lobbyIntro":
+    "Paste your private Opentab link to see your ballots. Access is only stored in this browser.",
+  "opentab.privateLink": "Opentab link",
+  "opentab.addLink": "Add another Opentab link",
+  "opentab.errPrivateLink":
+    "Please paste your private Opentab link (…/register/…).",
+  "opentab.unnamed": "Opentab tournament",
+  "opentab.round": "Round",
+  "opentab.roundShort": "Rd.",
+  "opentab.venue": "Venue",
+  "opentab.room": "Room",
+  "opentab.createRoom": "Create room",
+  "opentab.openRoom": "Open {code}",
+  "opentab.enterCode": "Enter code",
+  "opentab.unlinkRoom": "Remove room",
+  "opentab.unlinkRoomTitle": "Remove room {code} from round {n}?",
+  "opentab.unlinkRoomText":
+    "Room {code} is kept with all its scores and accessible via the Recently Joined table, but is no longer connected to the ballot.",
+  "opentab.wingRoomTitle": "Create a room for round {n} yourself?",
+  "opentab.wingRoomText":
+    "If this debate already has a room, please join it by its code. If you create one, you take the chair role in Mittelmaß and can send the ballot.",
+  "opentab.reloadRounds": "Reload",
+  "opentab.nextRound": "Round {n} appears once its draw is released.",
+  "opentab.noBallots": "No ballots for you in this tournament.",
+  "opentab.confirmRemove":
+    "Disconnect {name} from this device? Your rooms are kept. You need your private link to connect again.",
   "opentab.intro":
     "Connects directly to the tournament's OpenTab server. Login data is only saved locally in your browser.",
   "opentab.needRegistration":

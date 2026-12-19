@@ -302,6 +302,51 @@ with TestClient(server.app) as c:
         (before, r.text),
     )
 
+    # The lobby's OpenTab proxy works without a room, but only for registering and reading
+    import httpx
+
+    uid = "0f8fad5b-d9cb-469f-a165-70867728950e"
+    api = "https://api.debateresult.com/api"
+
+    def lobby_proxy(method, url, **extra):
+        return c.post("/api/opentab/proxy", json={"method": method, "url": url, **extra})
+
+    for label, method, url in (
+        ("ballot submission", "POST", f"{api}/debate/{uid}/submissions"),
+        ("other OpenTab paths", "GET", f"{api}/tournament/{uid}/admin"),
+        ("paths below a participant", "GET", f"{api}/participant/{uid}/settings"),
+    ):
+        check(f"lobby proxy refuses {label}", lobby_proxy(method, url).status_code == 403)
+    check(
+        "lobby proxy refuses unknown hosts",
+        lobby_proxy("GET", f"https://example.com/api/debate/{uid}").status_code == 400,
+    )
+    seen = []
+
+    def fake_opentab(request):
+        seen.append((request.method, request.url.path, request.headers.get("authorization")))
+        return httpx.Response(200, json={"rounds": []})
+
+    real_client = server.httpx.AsyncClient
+    server.httpx.AsyncClient = lambda **kw: real_client(
+        transport=httpx.MockTransport(fake_opentab), **kw
+    )
+    try:
+        r = lobby_proxy("GET", f"{api}/participant/{uid}", bearer="tok")
+        lobby_proxy("POST", f"{api}/register", body={"secret": "x"})
+    finally:
+        server.httpx.AsyncClient = real_client
+    check("lobby proxy wraps the answer", r.json() == {"status": 200, "data": {"rounds": []}}, r.json())
+    check(
+        "lobby proxy relays method, path and token",
+        seen
+        == [
+            ("GET", f"/api/participant/{uid}", "Bearer tok"),
+            ("POST", "/api/register", None),
+        ],
+        seen,
+    )
+
     # Rate limiter enforces its cap and prunes idle keys
     lim = server.SlidingWindowLimiter(max_hits=2, window_seconds=0.2)
     check(

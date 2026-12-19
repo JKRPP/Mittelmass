@@ -127,9 +127,11 @@ var STRINGS_DE = {
   "lobby.join": "Raum beitreten",
   "lobby.tabNew": "Neuer Raum",
   "lobby.tabRecent": "Vorherige Räume",
+  "lobby.tabOpentab": "Opentab",
   "lobby.joiningRoom": "Du trittst Raum {code} bei.",
   "lobby.yourName": "Dein Name",
   "lobby.roomCode": "Raumcode",
+  "lobby.roomCodeFor": "Raumcode für Runde {n}",
   "lobby.roomCodeExample": "z. B. K7QM",
   "lobby.joinButton": "Beitreten",
   "lobby.createButton": "Neuen Raum erstellen",
@@ -414,6 +416,33 @@ var STRINGS_DE = {
   "print.general": "Allgemein",
 
   // OpenTab
+  "opentab.lobbyIntro":
+    "Füge deinen privaten Opentab-Link ein, um deine Ballots zu sehen. Der Zugang wird nur in diesem Browser gespeichert.",
+  "opentab.privateLink": "Opentab-Link",
+  "opentab.addLink": "Weiteren Opentab-Link hinzufügen",
+  "opentab.errPrivateLink":
+    "Bitte deinen privaten Opentab-Link einfügen (…/register/…).",
+  "opentab.unnamed": "Opentab-Turnier",
+  "opentab.round": "Runde",
+  "opentab.roundShort": "Rd.",
+  "opentab.venue": "Ort",
+  "opentab.room": "Raum",
+  "opentab.createRoom": "Raum erstellen",
+  "opentab.openRoom": "{code} öffnen",
+  "opentab.enterCode": "Code eingeben",
+  "opentab.unlinkRoom": "Raum entfernen",
+  "opentab.unlinkRoomTitle": "Raum {code} von Runde {n} entfernen?",
+  "opentab.unlinkRoomText":
+    "Raum {code} bleibt mit allen Punkten bestehen und kann über die Tabelle 'zuletzt beigetreten' gefunden werden, ist aber nicht mehr mit dem Ballot verbunden.",
+  "opentab.wingRoomTitle": "Raum für Runde {n} selbst erstellen?",
+  "opentab.wingRoomText":
+    "Gibt es für diese Debatte schon einen Raum, tritt ihm bitte per Code bei. Wenn du selbst einen erstellst, übernimmst du in Mittelmaß die Chair-Rolle und kannst das Ballot absenden.",
+  "opentab.reloadRounds": "Neu laden",
+  "opentab.nextRound":
+    "Runde {n} erscheint, sobald die Setzung veröffentlicht ist.",
+  "opentab.noBallots": "Keine Ballots für dich in diesem Turnier.",
+  "opentab.confirmRemove":
+    "{name} von diesem Gerät trennen? Deine Räume bleiben erhalten. Zum erneuten Verbinden brauchst du deinen privaten Link.",
   "opentab.intro":
     "Verbindet direkt mit dem OpenTab-Server dieses Turniers. Zugangsdaten werden nur in diesem Browser gespeichert.",
   "opentab.needRegistration":

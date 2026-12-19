@@ -34,6 +34,19 @@ to obtain the debates result.
 7. After a final result is obtained, the chair sees the result and can export
   it to the tabbing software [OpentabV2](https://github.com/julmaxi/open_tab_v2)
 
+### Opentab on the home screen
+
+The home screen's **Opentab** tab lists a judge's ballots. Judges paste their
+private Opentab link (`…/register/…`) once per tournament; every tournament
+added on the device is listed, most recently added first. For each ballot the
+chair creates a room with the ballot already connected, wings enter the chair's
+code, and either can reopen that room from the list later. If the chair doesn't
+use Mittelmaß, a wing can create the room instead and takes the chair role in
+it. **Raum entfernen** unties a room from its ballot, for example when the chair
+opened one after all; the room and its scores are kept. Rounds appear once their
+draw is released. Which room belongs to which ballot is only known on the
+device that opened it.
+
 ### Mobile version
 
 The mobile version of Mittelmaß is available [online](https://opd.krapp.io/) or as a bubblewrap-packaged apk for android devices on our [releases page](https://github.com/JKRPP/Mittelmass/releases)

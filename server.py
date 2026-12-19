@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -946,6 +947,25 @@ async def opentab_proxy(code: str, req: OpenTabProxyRequest, token: str = Query(
             raise HTTPException(403, "only the chair can do that")
     finally:
         con.close()
+    return await forward_to_opentab(req)
+
+
+# What the lobby may call without a room: register a link, list the judge's rounds, read a ballot
+OPENTAB_LOBBY_PATHS = {
+    "POST": re.compile(r"/api/register"),
+    "GET": re.compile(r"/api/(participant|debate)/[0-9a-fA-F-]{36}"),
+}
+
+
+@app.post("/api/opentab/proxy")
+async def opentab_lobby_proxy(req: OpenTabProxyRequest):
+    if not OPENTAB_LOBBY_PATHS[req.method].fullmatch(urlsplit(req.url).path):
+        raise HTTPException(403, "not available without a room")
+    return await forward_to_opentab(req)
+
+
+async def forward_to_opentab(req: OpenTabProxyRequest) -> JSONResponse:
+    """Relay one request to an allowed OpenTab server and wrap its status and body"""
     parsed = urlsplit(req.url)
     if parsed.scheme != "https" or parsed.hostname not in OPENTAB_ALLOWED_HOSTS:
         raise HTTPException(

@@ -788,28 +788,23 @@ hr.sep {
   margin-top: 14px;
   min-width: 0;
 }
-/* Small grey label like "Dein Name" rather than a heading; the shared "Raum beitreten" heading sits above both */
-.lobbyrecentlbl {
-  margin: 0 0 6px;
-}
+/* Folder tabs over the lobby panes; without tabs (a room link, no recent rooms) only the heading is left */
 .lobbyhead {
   margin: 0;
 }
-/* Mobile lobby: with recent rooms, folder tabs replace the heading and show one pane (lt-recent picks the table) */
-#v-lobby:not(.hasrecent) .lobbytabs {
+#v-lobby:not(.hastabs) .lobbytabs {
+  border-image: none;
+}
+#v-lobby:not(.hastabs) .lobbytabs > button,
+.ltwide {
   display: none;
 }
 @media (max-width: 1023.98px) {
-  #v-lobby.hasrecent .lobbyhead,
-  #v-lobby.hasrecent .lobbyrecentlbl {
+  #v-lobby.hastabs .lobbyhead,
+  #v-lobby:not(.lt-new) .lobbycard {
     display: none;
   }
-  /* Only while the tabs show (hasrecent), so an emptied list can never hide the entry card */
-  #v-lobby.hasrecent.lt-recent .lobbycard,
-  #v-lobby.hasrecent:not(.lt-recent) .lobbyrecent {
-    display: none;
-  }
-  #v-lobby.hasrecent .lobbyrecent {
+  .lobbyrecent {
     margin-top: 12px;
   }
 }
@@ -853,15 +848,36 @@ hr.sep {
   #app.lobby-mode .lobbyhero {
     align-self: stretch;
   }
-  /* The shared block is card-wide alone, full width once the table is beside the card */
+  /* The shared block is card-wide alone, full width once a pane is beside the card */
   #app.lobby-mode .lobbymain {
     width: 420px;
   }
-  #app.lobby-mode #v-lobby.hasrecent .lobbymain {
+  #app.lobby-mode #v-lobby.hastabs .lobbymain {
     width: 100%;
   }
+  /* One rule across both columns: heading over the 420px card, tabs over the right column (32px gap less the tabs' 3px) */
   #app.lobby-mode .lobbytabs {
+    border-image: none;
+    padding: 0;
+    margin-bottom: 18px;
+  }
+  #app.lobby-mode .hastabs .lobbytabs {
+    border-bottom: 1px solid var(--line);
+  }
+  #app.lobby-mode .lobbyhead {
+    flex: 0 0 420px;
+    margin: 0 29px 7px 0;
+  }
+  #app.lobby-mode .lobbytabs > button {
+    font-size: 13px;
+    padding: 6px 18px;
+  }
+  #app.lobby-mode #ltNew,
+  .ltnarrow {
     display: none;
+  }
+  .ltwide {
+    display: inline;
   }
   #app.lobby-mode .lobbyrow {
     display: flex;
@@ -874,10 +890,6 @@ hr.sep {
   #app.lobby-mode .lobbyrecent {
     flex: 1 1 0;
     margin-top: 0;
-  }
-  /* Level with "Dein Name": the card's 10px top padding plus that label's 10px top margin */
-  #app.lobby-mode .lobbyrecentlbl {
-    margin-top: 20px;
   }
 }
 .sum {
@@ -3516,6 +3528,145 @@ select {
 }
 .otspeechtable .otname {
   font-size: 13px;
+}
+
+/* Lobby OpenTab pane: one foldable section per tournament */
+.ottour + .ottour {
+  border-top: 1px solid var(--line-2);
+  margin-top: 12px;
+  padding-top: 4px;
+}
+.ottourhead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ottourhead .juryab {
+  font-size: 12px;
+  padding: 10px 0;
+}
+.ottourtoggle {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  padding: 4px 2px;
+  cursor: pointer;
+}
+.ottourtoggle b {
+  font-weight: 600;
+}
+.ottourperson {
+  display: block;
+  color: var(--ink-2);
+}
+.otchev {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: solid var(--ink-2);
+  border-width: 0 1.7px 1.7px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+[aria-expanded="true"] > .otchev {
+  transform: translateY(2px) rotate(225deg);
+}
+.otrounds {
+  table-layout: fixed;
+}
+/* A set cell height lets the button's 100% fill it when the team names wrap */
+.otgrid.otrounds td {
+  height: 52px;
+}
+.otgrid.otrounds td.l {
+  padding: 6px 8px;
+  color: var(--ink-3);
+}
+.otrounds .otteams {
+  font-size: 13px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.otrounds .otnum {
+  width: 13%;
+}
+.otrounds .otroom {
+  width: 34%;
+}
+.otrounds .otcellbtn {
+  height: 100%;
+  min-height: 52px;
+  font-size: 13px;
+  white-space: normal;
+}
+/* Two choices sharing the cell */
+.otrounds .otstack .otcellbtn {
+  height: 50%;
+  min-height: 44px;
+}
+.otrounds .otstack .otcellbtn + .otcellbtn {
+  border-top: 1px solid var(--line-2);
+}
+.otrounds .otcellbtn:hover {
+  background: color-mix(in srgb, var(--ink) 8%, var(--card));
+}
+.otrounds .otcellbtn.primary {
+  background: var(--live);
+  color: var(--paper);
+}
+.otrounds .otcellbtn.quiet {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.otrounds .otcellbtn:disabled {
+  opacity: 0.6;
+}
+#lobbyOpentab .otstatus {
+  margin-top: 8px;
+  color: var(--ink-3);
+}
+#lobbyOpentab .otstatus.error {
+  color: var(--warn);
+}
+#otAddLink {
+  margin-top: 16px;
+}
+#otTournaments:not(:empty) ~ .otlinkform {
+  border-top: 1px solid var(--line-2);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.otlinkform p.note {
+  margin: 0;
+}
+.otlinkform label {
+  display: block;
+  margin: 10px 0 6px;
+}
+@media (min-width: 1024px) {
+  .otrounds .otnum {
+    width: 10%;
+  }
+  .otrounds .otrole {
+    width: 11%;
+  }
+  .otrounds .otvenue {
+    width: 15%;
+  }
+  .otrounds .otroom {
+    width: 22%;
+  }
+  .otlinkform {
+    max-width: 420px;
+  }
 }
 
 /* Ballot export modal */
