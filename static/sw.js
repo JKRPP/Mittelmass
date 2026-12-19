@@ -1,4 +1,4 @@
-var CACHE = "mittelmass-v4";
+var CACHE = "mittelmass-v5";
 var SHELL = [
   "/static/index.html",
   "/static/strings.de.js",
@@ -51,21 +51,23 @@ self.addEventListener("activate", function (e) {
 
 // Network-first so a deploy shows up on the next load and index.html never pairs with a stale app.js;
 // falls back to the cache when offline or slower than NET_TIMEOUT_MS
-function networkFirst(req) {
+// key: the cache entry to use, by default the request itself
+function networkFirst(req, key) {
+  key = key || req;
   return caches.open(CACHE).then(function (c) {
     var net = fetch(req).then(function (res) {
-      if (res.ok) c.put(req, res.clone());
+      if (res.ok && !res.redirected) c.put(key, res.clone());
       return res;
     });
     var offline = net.catch(function () {
-      return c.match(req).then(function (hit) {
+      return c.match(key).then(function (hit) {
         return hit || Response.error();
       });
     });
     // Resolves only if a cached copy exists, otherwise the network decides
     var slow = new Promise(function (resolve) {
       setTimeout(function () {
-        c.match(req).then(function (hit) {
+        c.match(key).then(function (hit) {
           if (hit) resolve(hit);
         });
       }, NET_TIMEOUT_MS);
@@ -86,13 +88,20 @@ function cacheFirst(req) {
     });
   });
 }
-// Only /static/* is handled so API calls bypass the cache; fonts never change, so they are cache-first
+// Only the app page and /static/* are handled so API calls bypass the cache; fonts never change, so they are cache-first
 self.addEventListener("fetch", function (e) {
   if (e.request.method !== "GET") return;
-  var url = e.request.url;
-  if (url.indexOf("/static/") === -1) return;
+  var url = new URL(e.request.url);
+  if (url.origin !== self.location.origin) return;
+  var path = url.pathname;
+  // The lobby and every room link are the same page, so they share one cached copy
+  if (path === "/" || /^\/r\/[^/]+$/.test(path)) {
+    e.respondWith(networkFirst(e.request, "/static/index.html"));
+    return;
+  }
+  if (path.indexOf("/static/") !== 0) return;
   e.respondWith(
-    url.indexOf("/static/fonts/") !== -1
+    path.indexOf("/static/fonts/") === 0
       ? cacheFirst(e.request)
       : networkFirst(e.request),
   );

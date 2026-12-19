@@ -312,7 +312,7 @@ var STRINGS_DE = {
     "Noch keine Rede von zwei Jurierenden vollständig bewertet.",
   "chair.noTeamSpreads":
     "Noch keine Teamkategorie von zwei Jurierenden vollständig bewertet.",
-  "dash.provisional": "Vorläufig - noch nicht alle Reden dieses Teams bewertet",
+  "dash.provisional": "Vorläufig - noch nicht alle Punkte dieses Teams eingetragen",
   "dash.includeTrainees": "Spread inkl. Trainees",
   "dash.share": "Für Wings / Trainees",
   "dash.locked": "Gesperrt",
@@ -471,6 +471,9 @@ var STRINGS_DE = {
   "opentab.submit": "Ballot absenden",
   "opentab.connecting": "Verbinde…",
   "opentab.refreshing": "Aktualisiere…",
+  "opentab.missingTitle": "Wertungen fehlen",
+  "opentab.missingText":
+    "Diese Wertungen sind unvollständig oder zählen nicht und werden nicht übermittelt: {missing}. Trotzdem absenden?",
   "opentab.sending": "Sende Ballot…",
   "opentab.sentStatus": "Ballot übermittelt ({id}).",
   "opentab.sentTitle": "Ballot übermittelt",

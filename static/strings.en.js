@@ -304,7 +304,7 @@ var STRINGS_EN = {
   "chair.spreadsTeams": "Spreads - Team points",
   "chair.noSpeechSpreads": "No two complete scores for a speech yet.",
   "chair.noTeamSpreads": "No two complete scores for a team yet.",
-  "dash.provisional": "Preliminary - Not all speeches scored yet",
+  "dash.provisional": "Preliminary - Not all scores for this team entered yet",
   "dash.includeTrainees": "Spread incl. Trainees",
   "dash.share": "For wings / trainees",
   "dash.locked": "Locked",
@@ -461,6 +461,9 @@ var STRINGS_EN = {
   "opentab.submit": "Send ballot",
   "opentab.connecting": "Connecting…",
   "opentab.refreshing": "Refreshing…",
+  "opentab.missingTitle": "Scores missing",
+  "opentab.missingText":
+    "These scores are incomplete or not counted and will not be sent: {missing}. Send anyway?",
   "opentab.sending": "Sending ballot…",
   "opentab.sentStatus": "Ballot sent ({id}).",
   "opentab.sentTitle": "Ballot sent",

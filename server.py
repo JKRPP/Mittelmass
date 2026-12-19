@@ -443,14 +443,14 @@ async def join_room(code: str, body: JoinRoom):
         if not room:
             raise HTTPException(404, "room not found")
 
-        # Same device rejoining gets its existing identity back, so a browser crash is harmless
+        # Same device rejoining gets its existing identity back, so a browser crash is harmless; a trainee stays one
         existing = con.execute(
             "SELECT * FROM judges WHERE room_code=? AND client_id=?",
             (code, body.client_id),
         ).fetchone()
         if existing:
             con.execute(
-                "UPDATE judges SET display_name=?, hidden=0 WHERE id=?",
+                "UPDATE judges SET display_name=? WHERE id=?",
                 (body.name.strip(), existing["id"]),
             )
             con.commit()
@@ -1059,6 +1059,12 @@ async def license_text():
 @app.get("/.well-known/assetlinks.json")
 async def assetlinks():
     return FileResponse(os.path.join(STATIC, "assetlinks.json"))
+
+
+# Served from the root, since a worker under /static/ could not control / and /r/CODE
+@app.get("/sw.js")
+async def service_worker():
+    return FileResponse(os.path.join(STATIC, "sw.js"), media_type="text/javascript")
 
 
 @app.get("/")

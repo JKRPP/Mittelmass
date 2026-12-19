@@ -781,6 +781,7 @@ function loadLocal() {
   deductions = room.deductions || {};
   myExclusions = room.exclusions || {};
   remoteExclusions[ME.judge_id] = Object.assign({}, myExclusions);
+  freeSpeakerCount = room.freeSpeakers || 3;
   roomQueue = room.queue || [];
   roomInFlight = null;
   roomAcked = [];
@@ -1775,13 +1776,13 @@ function connect() {
         if (p.points === null) delete remote[m.judge_id][k];
         else remote[m.judge_id][k] = p.points;
       });
-      if (view === "chair" || isDesktopChair()) render();
+      renderPeerScores();
     } else if (m.type === "judges") {
       peers = {};
       m.judges.forEach(function (j) {
         peers[j.id] = j;
       });
-      if (view === "chair" || view === "namen" || isDesktopChair()) render();
+      if (view === "chair" || view === "namen" || isDesktopWidth()) render();
     } else if (m.type === "deductions") {
       deductions[m.speaker_idx] = m.level;
       applyRoomOps(roomQueue); // Newer unsent edits win over the echo
@@ -1820,7 +1821,9 @@ function connect() {
       if (view === "chair" || isDesktopWidth()) render();
     } else if (m.type === "free_speakers") {
       freeSpeakerCount = m.count;
+      applyRoomOps(roomQueue);
       snapToActiveSpeaker();
+      saveRoomState();
       render();
     } else if (m.type === "timer") {
       applyTimerState(m.timer);
@@ -1836,6 +1839,14 @@ function connect() {
       ws.close();
     } catch (e) {}
   };
+}
+
+// Repaints only what shows other judges' scores, so an incoming score doesn't rebuild an unrelated view
+function renderPeerScores() {
+  if (!isDesktopWidth()) {
+    if (view === "chair") render();
+  } else if (effectiveDashboardView() === "dashboard") render();
+  else if (roomPanelOpen()) renderRoomPanel();
 }
 
 function scheduleReconnect() {
@@ -1875,7 +1886,6 @@ function resync() {
       ME.is_chair = s.me.is_chair;
       spreadOpen = !!s.spread_open;
       freeSpeakerCount = s.free_speakers || 3;
-      snapToActiveSpeaker();
       updateChairTab();
       serverTimeOffsetMs = s.server_time * 1000 - Date.now();
       applyTimerState(s.timer || {}, true);
@@ -1901,6 +1911,7 @@ function resync() {
         offlineScores[r.offline_id][r.target] = r.points;
       });
       applyRoomOps(roomAcked.slice(ackedBefore).concat(roomQueue));
+      snapToActiveSpeaker(); // Only now, since an unsent free-speaker count may still apply
       saveRoomState();
 
       render();
@@ -1931,9 +1942,9 @@ function applyExclusion(judgeId, target, excluded) {
   });
 }
 
-// Unsent deductions, exclusions and offline-judge changes, oldest first; offline judges are managed and scored only by the chair
+// Unsent deductions, exclusions, free-speaker counts and offline-judge changes, oldest first; offline judges are managed and scored only by the chair
 // {kind: "deduction", target, level}, {kind: "exclusion", target, excluded}, {kind: "judge", id, name}, {kind: "hidden", id, hidden},
-// {kind: "score", id, target, points}, {kind: "remove", id}
+// {kind: "score", id, target, points}, {kind: "remove", id}, {kind: "free", count}
 var roomQueue = [];
 var roomInFlight = null;
 // Confirmed changes of this session, so a snapshot requested before a confirmation can't undo it (see resync())
@@ -1945,6 +1956,7 @@ function saveRoomState() {
     scores: offlineScores,
     deductions: deductions,
     exclusions: myExclusions,
+    freeSpeakers: freeSpeakerCount,
     queue: roomQueue,
   });
 }
@@ -1955,6 +1967,8 @@ function applyRoomOps(ops) {
       deductions[op.target] = op.level;
     } else if (op.kind === "exclusion") {
       applyExclusion(ME.judge_id, op.target, op.excluded);
+    } else if (op.kind === "free") {
+      freeSpeakerCount = op.count;
     } else if (op.kind === "judge") {
       var old = offlineJudges[op.id];
       offlineJudges[op.id] = { name: op.name, hidden: !!(old && old.hidden) };
@@ -2003,6 +2017,9 @@ function roomOpRequest(op) {
   } else if (op.kind === "exclusion") {
     path = "/exclusions";
     body = { target: op.target, excluded: op.excluded };
+  } else if (op.kind === "free") {
+    path = "/free_speakers";
+    query = "count=" + op.count + "&";
   } else if (op.kind === "judge") body = { id: op.id, name: op.name };
   else if (op.kind === "score") {
     path = "/offline-scores";
@@ -2194,7 +2211,7 @@ function setTheme(t) {
   applyTheme(t);
 }
 
-// Reloads, since the rubric names are built once at load; needs the server because the page itself isn't served offline
+// Reloads, since the rubric names are built once at load; needs the server, since without a service worker the page can't load offline
 function setLanguage(lang) {
   commitActiveInput();
   fetch("/healthz", { cache: "no-store" })
@@ -3050,7 +3067,7 @@ function computeChairSummary(includeHidden) {
     }
     return sum;
   }
-  // Averages skip judges who haven't entered any team points for team t, rather than counting them as 0
+  // Whether the judge has entered any team points for team t
   function teamEntered(id, t) {
     if (isOfflineId(id))
       return (offlineScores[offlineRealId(id)] || {})["t" + t] !== undefined;
@@ -3058,6 +3075,10 @@ function computeChairSummary(includeHidden) {
     return TEAMCATS.some(function (c) {
       return r[kk("t" + t, c.key)] !== undefined;
     });
+  }
+  // Averages only count judges who scored every category, like a speech's total
+  function teamComplete(id, t) {
+    return teamPunkteFor(id, t) !== null;
   }
 
   var cells = [];
@@ -3205,10 +3226,12 @@ function computeChairSummary(includeHidden) {
 
   // A team's Ø total is the sum of averages (team points plus each speech), used by every result view
   var teamRows = TEAMS.map(function (tm, t) {
-    var vals = [];
+    var vals = [],
+      teamPartial = false;
     ids.forEach(function (id) {
       if (!includedFor(id, "t" + t) || !teamEntered(id, t)) return;
-      vals.push(remoteTeamTotal(id, t));
+      if (teamComplete(id, t)) vals.push(remoteTeamTotal(id, t));
+      else teamPartial = true;
     });
     var teamAvg = mean(vals);
     var teamSpeakers = speakersOfTeam(t);
@@ -3228,7 +3251,8 @@ function computeChairSummary(includeHidden) {
     });
     var grand =
       teamAvg !== null && scoredCount > 0 ? teamAvg + speakerSum : null;
-    var partial = grand !== null && scoredCount < teamSpeakers.length;
+    var partial =
+      grand !== null && (teamPartial || scoredCount < teamSpeakers.length);
     return {
       label: tm,
       teamAvg: teamAvg,
@@ -3250,6 +3274,7 @@ function computeChairSummary(includeHidden) {
     remoteTotal: remoteTotal,
     remoteTeamTotal: remoteTeamTotal,
     teamEntered: teamEntered,
+    teamComplete: teamComplete,
     cells: cells,
     groupCells: groupCells,
     teamGroups: TEAMGROUPS,
@@ -3401,8 +3426,12 @@ function fullBallotTable(summary, short) {
     chairFirst.forEach(function (id) {
       var entered = summary.teamEntered(id, t);
       var v = summary.remoteTeamTotal(id, t);
-      tr.appendChild(el("td", "tot", entered ? String(v) : "-"));
-      if (entered && summary.includedFor(id, "t" + t)) vals.push(v);
+      var complete = summary.teamComplete(id, t);
+      // "*" marks unfinished team points, which the average leaves out
+      tr.appendChild(
+        el("td", "tot", entered ? v + (complete ? "" : " *") : "-"),
+      );
+      if (complete && summary.includedFor(id, "t" + t)) vals.push(v);
     });
     var avg = avgRound(vals);
     tr.appendChild(
@@ -3449,7 +3478,7 @@ function fullBallotTable(summary, short) {
       vals.push(summary.includedFor(id, "t" + t) ? grand : null);
       tds.push(td);
     });
-    // Ø is the sum of averages, so unfinished judges still count for what they scored; "*" while a speech is unscored
+    // Ø is the sum of averages, so judges still count for what they finished; "*" while a speech is unscored or team points are unfinished
     var row = summary.teamRows[t];
     var avg = row.grand === null ? null : Math.round(row.grand * 100) / 100;
     var avgTd = el(
@@ -3697,6 +3726,13 @@ function chairJuryRow(spec, actions) {
   tr.appendChild(act);
   return tr;
 }
+// Cells a judge has scored, out of expectedCellCount(); counted here, since the server only reports it when the jury changes
+function filledCellCount(id) {
+  var scores = remote[id] || {};
+  return Object.keys(scores).filter(function (k) {
+    return k.charAt(0) === "t" || isActiveSpeaker(+k.slice(1).split("|")[0]);
+  }).length;
+}
 // Jury table (Name | Rolle | Stand), plus Aktionen for the chair's Jury tab; the room menus show it read-only
 function juryTable(actions) {
   var ids = Object.keys(peers);
@@ -3720,7 +3756,7 @@ function juryTable(actions) {
           online: j.online,
           isChair: j.is_chair,
           hidden: j.hidden,
-          filled: j.filled,
+          filled: filledCellCount(id),
           expected: expectedCellCount(),
         },
         actions,
@@ -4202,7 +4238,7 @@ document.addEventListener("keydown", function (e) {
 // so dashEditGuard() doesn't mistake it for an edit in progress and skip the render
 function commitActiveInput() {
   var ae = document.activeElement;
-  if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA")) ae.blur();
+  if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) ae.blur();
 }
 
 // Alt+1..9 jump to a visible #dashNav tab, remembering focus per view
@@ -4443,6 +4479,7 @@ function dashTabbedSheet(viewKey, sections, aside, rerender) {
     if (i === curIdx - 1) b.dataset.hint = ",";
     if (i === curIdx + 1) b.dataset.hint = ".";
     b.addEventListener("click", function () {
+      commitActiveInput(); // iOS keeps a field focused on button taps, which would block the rebuild
       dashSectionByView[viewKey] = s.key;
       rerender();
     });
@@ -5190,19 +5227,10 @@ function buildFreeSpeakersBox(box) {
       err.textContent = i18n("free.errRange", { max: MAX_FREE_SPEAKERS });
       return;
     }
-    freeSpeakerCount = n;
+    writeRoomOp({ kind: "free", count: n });
     snapToActiveSpeaker();
     render();
     closeModal("freeSpeakersModal");
-    fetch(
-      "/api/rooms/" +
-        ME.code +
-        "/free_speakers?count=" +
-        n +
-        "&token=" +
-        encodeURIComponent(ME.token),
-      { method: "POST" },
-    ).catch(function () {});
   });
   var cancelBtn = el("button", "btn ghost", i18n("common.cancel"));
   cancelBtn.type = "button";
@@ -5586,11 +5614,15 @@ function gradeTextInput(opts, mode) {
   return inp;
 }
 
-// Shared commit path for desktop score fields: points are rounded and clamped, grades go through pointsFromGrade,
+// Shared commit path for desktop score fields: an emptied field clears the score, points are rounded and clamped, grades go through pointsFromGrade,
 // unparsable input is reverted, and refresh() always shows the normalised value
 function commitScoreField(inp, max, target, criterion, kind, refresh) {
   var raw = inp.value.trim();
-  if (raw === "") return;
+  if (raw === "") {
+    if (mine[kk(target, criterion)] !== undefined) write(target, criterion, null);
+    refresh();
+    return;
+  }
   var n;
   if (gradeInputMode(kind)) {
     n = pointsFromGrade(raw, max);
@@ -5807,14 +5839,14 @@ function schnellTeamTable() {
   return table;
 }
 
-// True while an input or textarea in root has focus, so remote updates don't rebuild the DOM mid-edit
+// True while an input, textarea or select in root has focus, so remote updates don't rebuild the DOM mid-edit
 function dashEditGuard(root) {
   if (!root.firstChild) return false;
   var ae = document.activeElement;
   return !!(
     ae &&
     root.contains(ae) &&
-    (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA")
+    /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)
   );
 }
 
@@ -6891,7 +6923,7 @@ function buildPrintSheet(showOwn, showAvg) {
 
     var totVals = summary.ids
       .filter(function (id) {
-        return summary.includedFor(id, "t" + t) && summary.teamEntered(id, t);
+        return summary.includedFor(id, "t" + t) && summary.teamComplete(id, t);
       })
       .map(function (id) {
         return summary.remoteTeamTotal(id, t);
@@ -7494,20 +7526,59 @@ function otBuildSlotMap(ballot) {
   });
   return map;
 }
-// Builds the OpenTab ballot payload for every mapped judge; unfinished totals are left out rather than sent as 0
+// OpenTab scores for one target from every mapped judge; unfinished and excluded scores are left out rather than sent as 0
+function otScoresFor(target, totalFor) {
+  var scores = {};
+  Object.keys(otState.judgeMap).forEach(function (uuid) {
+    var rid = otState.judgeMap[uuid];
+    if (!rid || (remoteExclusions[rid] || {})[target]) return;
+    var pts = totalFor(rid);
+    if (pts !== null) scores[uuid] = { type: "Aggregate", total: pts };
+  });
+  return scores;
+}
+// What a payload lacks per mapped judge, e.g. "Anna (Eröff. Reg, Opp)", empty when it is complete
+function otMissingScores(payload, ballot, slotMap) {
+  var parts = Object.keys(slotMap).map(function (s) {
+    return {
+      label: shortLabel(SPEAKERS[s].label),
+      scores: payload.speeches[ballot.speeches.indexOf(slotMap[s])].scores,
+    };
+  });
+  [payload.government, payload.opposition].forEach(function (team, t) {
+    parts.push({
+      label: i18n("common.teamPointsOf", { team: shortLabel(TEAMS[t]) }),
+      scores: team.scores,
+    });
+  });
+  return Object.keys(otState.judgeMap)
+    .map(function (uuid) {
+      var labels = parts
+        .filter(function (p) {
+          return !p.scores[uuid];
+        })
+        .map(function (p) {
+          return p.label;
+        });
+      if (!labels.length) return "";
+      return roomJudgeName(otState.judgeMap[uuid]) + " (" + labels.join(", ") + ")";
+    })
+    .filter(Boolean)
+    .join("; ");
+}
+// Builds the OpenTab ballot payload for every mapped judge
 function otBuildSubmission(ballot, slotMap) {
   var speeches = ballot.speeches.map(function (sp) {
     var sIdx = null;
     Object.keys(slotMap).forEach(function (s) {
       if (slotMap[s] === sp) sIdx = +s;
     });
-    var scores = {};
-    Object.keys(otState.judgeMap).forEach(function (uuid) {
-      var rid = otState.judgeMap[uuid];
-      if (!rid || sIdx === null) return;
-      var pts = personPunkteFor(rid, sIdx);
-      if (pts !== null) scores[uuid] = { type: "Aggregate", total: pts };
-    });
+    var scores =
+      sIdx === null
+        ? {}
+        : otScoresFor("s" + sIdx, function (rid) {
+            return personPunkteFor(rid, sIdx);
+          });
     // Team speeches aren't pre-assigned to a member in the ballot
     var speakerUuid =
       (sIdx !== null && otState.teamSpeakerUuid[sIdx]) ||
@@ -7521,12 +7592,8 @@ function otBuildSubmission(ballot, slotMap) {
     };
   });
   function teamPayload(team, t) {
-    var scores = {};
-    Object.keys(otState.judgeMap).forEach(function (uuid) {
-      var rid = otState.judgeMap[uuid];
-      if (!rid) return;
-      var pts = teamPunkteFor(rid, t);
-      if (pts !== null) scores[uuid] = { type: "Aggregate", total: pts };
+    var scores = otScoresFor("t" + t, function (rid) {
+      return teamPunkteFor(rid, t);
     });
     return { team: team ? team.uuid : null, scores: scores };
   }
@@ -7668,6 +7735,7 @@ function otDoRegisterAndConnect(root) {
     });
 }
 function otDoRefresh(root) {
+  commitActiveInput();
   if (!otState.ballot) return;
   var saved = otLoadTokens()[otState.tournamentId];
   if (!saved) {
@@ -7699,6 +7767,7 @@ function otDoRefresh(root) {
 }
 // Disconnects this round only; the tournament's token stays saved for the next room
 function otDoDisconnect(root) {
+  commitActiveInput();
   otState = {
     debateId: "",
     tournamentId: "",
@@ -7710,6 +7779,7 @@ function otDoDisconnect(root) {
   renderOpenTab(root.id);
 }
 function otDoSubmit(root) {
+  commitActiveInput();
   if (!otState.ballot) return;
   if (!Object.keys(otState.judgeMap).length) {
     otStatusMsg(root, i18n("opentab.errNoJudge"), true);
@@ -7724,6 +7794,21 @@ function otDoSubmit(root) {
   }
   var slotMap = otBuildSlotMap(otState.ballot);
   var payload = otBuildSubmission(otState.ballot, slotMap);
+  var missing = otMissingScores(payload, otState.ballot, slotMap);
+  if (!missing) {
+    otSendBallot(root, saved, payload);
+    return;
+  }
+  openConfirmModal({
+    title: i18n("opentab.missingTitle"),
+    text: i18n("opentab.missingText", { missing: missing }),
+    confirmLabel: i18n("opentab.submit"),
+    onConfirm: function () {
+      otSendBallot(root, saved, payload);
+    },
+  });
+}
+function otSendBallot(root, saved, payload) {
   otStatusMsg(root, i18n("opentab.sending"), false);
   otSubmit(otState.apiBase, saved, otState.debateId, payload)
     .then(function (res) {
@@ -7965,6 +8050,7 @@ function renderOpenTab(rootId) {
   var applyFreeBtn = el("button", "btn ghost", i18n("opentab.applyFreeNames"));
   applyFreeBtn.type = "button";
   applyFreeBtn.addEventListener("click", function () {
+    commitActiveInput();
     activeSpeakerIndices()
       .filter(function (s) {
         return teamOf(s) === null;
@@ -9317,7 +9403,7 @@ window.addEventListener("appinstalled", function () {
 (function () {
   if ("serviceWorker" in navigator) {
     // Registration fails for file:// copies; that just means no offline caching
-    navigator.serviceWorker.register("/static/sw.js").catch(function () {});
+    navigator.serviceWorker.register("/sw.js").catch(function () {});
   }
   if (isMobileViewport() && !isStandalone()) {
     document.getElementById("btnInstall").classList.remove("hide");

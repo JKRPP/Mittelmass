@@ -151,6 +151,24 @@ with TestClient(server.app) as c:
         j["id"] == w2["judge_id"] and j["hidden"] for j in snap["judges"]
     )
     check("hidden judge flagged in judges list", hidden_flagged)
+    c.post(
+        f"/api/rooms/{code}/join", json={"name": "Cem", "client_id": "client-cem-0003"}
+    )
+    snap = c.get(f"/api/rooms/{code}/snapshot?token={chair['token']}").json()
+    check(
+        "hidden judge stays hidden after rejoining",
+        any(j["id"] == w2["judge_id"] and j["hidden"] for j in snap["judges"]),
+    )
+
+    # The worker has to sit at the root to control / and /r/CODE
+    r = c.get("/sw.js")
+    check(
+        "service worker served from the root",
+        r.status_code == 200 and "javascript" in r.headers["content-type"],
+    )
+    shell = re.findall(r'^  "(/static/[^"]+)",', r.text, re.M)
+    missing = [p for p in shell if c.get(p).status_code != 200]
+    check("every file cached for offline use exists", shell and not missing, missing)
 
     # Cross-room token is rejected
     other = c.post(
