@@ -112,6 +112,28 @@ with TestClient(server.app) as c:
             for s in snap["scores"]
         ),
     )
+    late = patch(w2["token"], [{"target": "s1", "criterion": "auf", "points": 7, "seq": 5}])
+    snap = c.get(f"/api/rooms/{code}/snapshot?token={chair['token']}").json()
+    check(
+        "late older patch can't restore a cleared cell",
+        late["stale"] == 1
+        and not any(
+            s["judge_id"] == w2["judge_id"] and s["criterion"] == "auf"
+            for s in snap["scores"]
+        ),
+        late,
+    )
+    patch(w2["token"], [{"target": "s1", "criterion": "auf", "points": 8, "seq": 7}])
+    snap = c.get(f"/api/rooms/{code}/snapshot?token={chair['token']}").json()
+    check(
+        "cleared cell can be scored again",
+        any(
+            s["judge_id"] == w2["judge_id"] and s["criterion"] == "auf" and s["points"] == 8
+            for s in snap["scores"]
+        ),
+    )
+    patch(w2["token"], [{"target": "s1", "criterion": "auf", "points": None, "seq": 8}])
+    snap = c.get(f"/api/rooms/{code}/snapshot?token={chair['token']}").json()
     w2_filled = next(j["filled"] for j in snap["judges"] if j["id"] == w2["judge_id"])
     check("cleared cell no longer counts as filled", w2_filled == 1, w2_filled)
 
@@ -310,6 +332,45 @@ with TestClient(server.app) as c:
         r.status_code == 200 and r.json()["timer"]["duration_ms"] == 20 * 60 * 1000,
         r.text,
     )
+
+    # "set" sends the complete state, so a retry is harmless and another judge's newer change wins
+    def timer_set(tok, base, **state):
+        return timer_action(tok, {"action": "set", "base": base, **state})
+
+    seen = r.json()["timer"]["updated_at"]
+    run = {"type": "team", "status": "running", "elapsed_ms": 40_000}
+    r = timer_set(chair["token"], seen, **run, started_at=time.time() - 43)
+    first = r.json()
+    check(
+        "set makes up for the time the request took",
+        first["ok"] and abs(time.time() - first["timer"]["started_at"] - 43) < 1,
+        first,
+    )
+    r = timer_set(chair["token"], seen, **run, started_at=time.time() - 5000)
+    again = r.json()
+    check(
+        "set ignores a wrong client clock",
+        again["ok"] and abs(time.time() - again["timer"]["started_at"] - 40) < 1,
+        again,
+    )
+    r = timer_set(w1["token"], seen, type="team", status="paused", elapsed_ms=1000)
+    check(
+        "set based on an outdated state is overruled",
+        r.status_code == 200
+        and not r.json()["ok"]
+        and r.json()["timer"] == again["timer"],
+        r.text,
+    )
+    r = timer_set(
+        w1["token"], again["timer"]["updated_at"], type="team", status="paused", elapsed_ms=1000
+    )
+    check(
+        "set based on the current state applies",
+        r.json()["ok"] and r.json()["timer"]["elapsed_ms"] == 1000,
+        r.text,
+    )
+    check("set without a status is rejected", timer_set(w1["token"], 0).status_code == 400)
+    r = timer_action(chair["token"], {"action": "start", "type": "discussion"})
 
     # updated_at must move on every action so clients can detect stale snapshots
     before = r.json()["timer"]["updated_at"]

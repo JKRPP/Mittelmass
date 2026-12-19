@@ -171,6 +171,7 @@ var STRINGS_EN = {
   "status.pending": "{n} pending",
   "status.offlinePending": "offline - {n} saved",
   "status.offline": "offline",
+  "status.rejected": "The server refused a change. It was undone.",
 
   // Room menu and panel
   "room.heading": "Room",

@@ -173,6 +173,8 @@ var STRINGS_DE = {
   "status.pending": "{n} ausstehend",
   "status.offlinePending": "offline - {n} gespeichert",
   "status.offline": "offline",
+  "status.rejected":
+    "Der Server hat eine Änderung abgelehnt. Sie wurde zurückgenommen.",
 
   // Room menu and panel
   "room.heading": "Raum",

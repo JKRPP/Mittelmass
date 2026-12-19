@@ -158,8 +158,13 @@ sequence, ensuring correct values even when single updates arrive late or
 are dropped.
 
 **Everything else that affects the result is queued too.** Deductions,
-exclusions and the chair's entries for offline judges are saved locally and
-resent in order until the server confirms them.
+exclusions, the free-speaker count, wing/trainee changes, sharing the dashboard
+and the chair's entries for offline judges are saved locally and resent in order
+until the server confirms them.
+
+**The timer is sent as a complete state**, not as single steps, and resent until
+confirmed. If another judge changed it in the meantime, their change wins. An
+unconfirmed timer change doesn't survive a reload.
 
 
 ### Identity
@@ -172,7 +177,7 @@ double names don't overwrite each others scores.
 ```
 rooms       (code PK, motion, spread_open, free_speakers, created_at, timer_*)
 judges      (id PK, room_code, client_id, token, display_name, is_chair, hidden, joined_at)
-scores      (judge_id, target, criterion, points, seq, updated_at,
+scores      (judge_id, target, criterion, points, seq, updated_at, deleted,
              PRIMARY KEY (judge_id, target, criterion))
 deductions  (room_code, speaker_idx, level, updated_at, PRIMARY KEY (room_code, speaker_idx))
 exclusions  (judge_id, target, updated_at, PRIMARY KEY (judge_id, target))

@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS scores (
   points     INTEGER NOT NULL,
   seq        INTEGER NOT NULL,
   updated_at REAL NOT NULL,
+  deleted    INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (judge_id, target, criterion)
 );
 CREATE TABLE IF NOT EXISTS deductions (
@@ -130,7 +131,9 @@ async def lifespan(app: FastAPI):
         "ALTER TABLE rooms ADD COLUMN timer_elapsed_ms INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE rooms ADD COLUMN timer_started_at REAL",
         "ALTER TABLE rooms ADD COLUMN timer_updated_at REAL NOT NULL DEFAULT 0",
+        "ALTER TABLE rooms ADD COLUMN timer_updated_by TEXT",
         "ALTER TABLE offline_judges ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE scores ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0",
     ):
         try:
             con.execute(ddl)
@@ -307,7 +310,7 @@ def judge_list(con: sqlite3.Connection, code: str) -> list[dict]:
     online = hub.present(code)
     rows = con.execute(
         """SELECT j.id, j.display_name, j.is_chair, j.hidden, j.joined_at,
-                  (SELECT COUNT(*) FROM scores s WHERE s.judge_id = j.id) AS filled
+                  (SELECT COUNT(*) FROM scores s WHERE s.judge_id = j.id AND NOT s.deleted) AS filled
            FROM judges j WHERE j.room_code=? ORDER BY j.joined_at""",
         (code,),
     ).fetchall()
@@ -382,17 +385,30 @@ TIMER_DURATIONS_MS = {
 
 
 class TimerAction(BaseModel):
-    action: str = Field(pattern="^(start|pause|resume|reset|adjust)$")
+    # Clients send "set"; the single steps are kept for devices still running a cached older app.js
+    action: str = Field(pattern="^(set|start|pause|resume|reset|adjust)$")
     type: Optional[str] = Field(default=None, pattern="^(team|ffr|reply|discussion)$")
     # For "adjust" only; bounded so one call can't move the clock arbitrarily far
     delta_ms: Optional[int] = Field(default=None, ge=-60_000, le=60_000)
+    # For "set" only: the complete state, so a retry can't apply twice; elapsed_ms is the total when sent
+    status: Optional[str] = Field(default=None, pattern="^(idle|running|paused)$")
+    elapsed_ms: int = Field(default=0, ge=0, le=24 * 60 * 60 * 1000)
+    # Start on the client's estimate of the server clock, used to cancel out the time the request took
+    started_at: Optional[float] = None
+    # updated_at of the last server state the client saw
+    base: float = 0
+
+
+# Longest request delay believed from started_at, matching the client's timeout; beyond it the client's clock is off
+TIMER_MAX_TRANSIT_S = 15
 
 
 def timer_payload(room: sqlite3.Row) -> dict:
     """Room's timer state as sent to clients"""
     return {
-        # Lets clients ignore snapshots older than their own offline timer actions (see applyTimerState in app.js)
+        # Let clients ignore outdated states and tell their own changes from others' (see applyTimerState in app.js)
         "updated_at": room["timer_updated_at"],
+        "updated_by": room["timer_updated_by"],
         "type": room["timer_type"],
         "status": room["timer_status"],
         "duration_ms": room["timer_duration_ms"],
@@ -497,7 +513,7 @@ async def snapshot(code: str, token: str = Query(...)):
         rows = con.execute(
             """SELECT s.judge_id, s.target, s.criterion, s.points, s.seq
                FROM scores s JOIN judges j ON j.id = s.judge_id
-               WHERE j.room_code=?""",
+               WHERE j.room_code=? AND NOT s.deleted""",
             (code,),
         ).fetchall()
         deds = con.execute(
@@ -556,20 +572,14 @@ async def apply_patches(code: str, body: PatchBatch, token: str = Query(...)):
             if cur and cur["seq"] >= p.seq:
                 stale += 1  # Late arrival from before a reconnect
                 continue
-            if p.points is None:
-                con.execute(
-                    "DELETE FROM scores WHERE judge_id=? AND target=? AND criterion=?",
-                    (me["id"], p.target, p.criterion),
-                )
-                applied.append(p)
-                continue
+            # A cleared cell keeps its row and seq, so a late older patch can't bring the score back
             con.execute(
-                """INSERT INTO scores (judge_id, target, criterion, points, seq, updated_at)
-                   VALUES (?,?,?,?,?,?)
+                """INSERT INTO scores (judge_id, target, criterion, points, seq, updated_at, deleted)
+                   VALUES (?,?,?,?,?,?,?)
                    ON CONFLICT(judge_id, target, criterion)
                    DO UPDATE SET points=excluded.points, seq=excluded.seq,
-                                 updated_at=excluded.updated_at""",
-                (me["id"], p.target, p.criterion, p.points, p.seq, now),
+                                 updated_at=excluded.updated_at, deleted=excluded.deleted""",
+                (me["id"], p.target, p.criterion, p.points or 0, p.seq, now, p.points is None),
             )
             applied.append(p)
         con.commit()
@@ -600,11 +610,13 @@ async def set_hidden(
             raise HTTPException(403, "only the chair can do that")
         if judge_id == me["id"]:
             raise HTTPException(400, "the chair cannot hide themselves")
-        con.execute(
-            "UPDATE judges SET hidden=? WHERE id=? AND room_code=?",
-            (1 if hidden else 0, judge_id, code),
-        )
+        changed = con.execute(
+            "UPDATE judges SET hidden=? WHERE id=? AND room_code=? AND hidden<>?",
+            (hidden, judge_id, code, hidden),
+        ).rowcount
         con.commit()
+        if not changed:
+            return {"ok": True}  # A retry, so the judge isn't notified twice
         await hub.broadcast(code, {"type": "judges", "judges": judge_list(con, code)})
         # Hiding is reversible and never disconnects the judge
         notice = {"type": "removed" if hidden else "restored"}
@@ -857,11 +869,41 @@ async def set_timer(code: str, body: TimerAction, token: str = Query(...)):
     code = code.upper()
     con = db()
     try:
-        auth(con, code, token)
+        me = auth(con, code, token)
         room = con.execute("SELECT * FROM rooms WHERE code=?", (code,)).fetchone()
         now = time.time()
 
-        if body.action == "start":
+        if body.action == "set":
+            if body.status is None or (body.type is None and body.status != "idle"):
+                raise HTTPException(400, "status and type are required to set the timer")
+            # Someone else changed the timer since this client last saw it, so their change wins
+            if (
+                room["timer_updated_at"] > body.base
+                and room["timer_updated_by"] != me["id"]
+            ):
+                return {"ok": False, "timer": timer_payload(room), "server_time": now}
+            elapsed, started_at = body.elapsed_ms, None
+            if body.status == "running":
+                started_at = now - elapsed / 1000.0
+                if (
+                    body.started_at is not None
+                    and 0 <= started_at - body.started_at <= TIMER_MAX_TRANSIT_S
+                ):
+                    started_at = body.started_at
+                elapsed = 0
+            con.execute(
+                """UPDATE rooms SET timer_type=?, timer_status=?, timer_duration_ms=?,
+                       timer_elapsed_ms=?, timer_started_at=? WHERE code=?""",
+                (
+                    body.type,
+                    body.status,
+                    TIMER_DURATIONS_MS.get(body.type, 0),
+                    elapsed,
+                    started_at,
+                    code,
+                ),
+            )
+        elif body.action == "start":
             if body.type is None:
                 raise HTTPException(400, "type is required to start a timer")
             con.execute(
@@ -914,13 +956,16 @@ async def set_timer(code: str, body: TimerAction, token: str = Query(...)):
                     (new_elapsed, code),
                 )
 
-        # Every branch above changed the timer or raised, so always stamp the update time
-        con.execute("UPDATE rooms SET timer_updated_at=? WHERE code=?", (now, code))
+        # Every branch above changed the timer, returned or raised, so always stamp the update; strictly increasing
+        con.execute(
+            "UPDATE rooms SET timer_updated_at=?, timer_updated_by=? WHERE code=?",
+            (max(now, room["timer_updated_at"] + 0.001), me["id"], code),
+        )
         con.commit()
         room = con.execute("SELECT * FROM rooms WHERE code=?", (code,)).fetchone()
         payload = timer_payload(room)
         await hub.broadcast(code, {"type": "timer", "timer": payload})
-        return {"ok": True, "timer": payload}
+        return {"ok": True, "timer": payload, "server_time": now}
     finally:
         con.close()
 

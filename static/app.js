@@ -638,6 +638,8 @@ var ME = null; // {code, token, judge_id, name, is_chair}
 var mine = {}; // "target|criterion" -> points (own scores, authoritative locally)
 var peers = {}; // judge_id -> {name,is_chair,hidden,filled,online}
 var remote = {}; // judge_id -> {"target|criterion": points}
+// Cells cleared here, so a snapshot requested before that can't bring them back (see resync())
+var clearedCells = {};
 var queue = {}; // "target|criterion" -> {target,criterion,points,seq}
 var seq = 0;
 // Blatt's local-only notes, keyed "s{s}|{groupKey}" (Sac and Urt share one)
@@ -750,11 +752,14 @@ var timer = {
   durationMs: 0,
   elapsedMs: 0,
   startedAt: null,
-  updatedAt: 0, // Server clock; see applyTimerState's snapshot guard
 };
 var serverTimeOffsetMs = 0;
-// Server time of an unconfirmed local timer action, so a reconnect snapshot can't wind the timer back
-var timerLocalAt = 0;
+// updated_at of the last server timer state applied here
+var timerSeenAt = 0;
+// Own timer change not yet confirmed; timerRev counts them, to notice one made while a push is under way
+var timerUnsent = false,
+  timerRev = 0,
+  timerInFlight = false;
 // Signal thresholds (ms into the speech) that already rang, so repaints and pause/resume don't ring again
 var timerFired = {};
 var timerAudioCtx = null;
@@ -785,6 +790,11 @@ function loadLocal() {
   roomQueue = room.queue || [];
   roomInFlight = null;
   roomAcked = [];
+  applyRoomOps(roomQueue); // Unsent changes not saved above, e.g. the shared dashboard
+  clearedCells = {};
+  Object.keys(queue).forEach(function (k) {
+    if (queue[k].points === null) clearedCells[k] = true;
+  });
   notes = LS.get("opd.notes." + ME.code, {}) || {};
   speakerNames = LS.get("opd.names." + ME.code, {}) || {};
   otState = LS.get("opd.opentab." + ME.code, null) || {};
@@ -992,7 +1002,9 @@ function write(target, criterion, points) {
   if (points === null) {
     delete mine[k];
     delete remote[ME.judge_id][k];
+    clearedCells[k] = true;
   } else {
+    delete clearedCells[k];
     mine[k] = points;
     remote[ME.judge_id][k] = points;
   }
@@ -1017,14 +1029,42 @@ function scheduleFlush(ms) {
   }, ms);
 }
 
-// Unconfirmed changes: own scores plus the room queue
+// Unconfirmed changes: own scores, the room queue and the timer
 function pendingCount() {
-  return Object.keys(queue).length + roomQueue.length;
+  return Object.keys(queue).length + roomQueue.length + (timerUnsent ? 1 : 0);
+}
+// fetch() that gives up after 15s, since a hung request would block whatever waits for it
+function fetchWithTimeout(url, opts) {
+  var abort = window.AbortController ? new AbortController() : null;
+  if (abort) opts.signal = abort.signal;
+  var abortTimer = setTimeout(function () {
+    if (abort) abort.abort();
+  }, 15000);
+  return fetch(url, opts).then(
+    function (r) {
+      clearTimeout(abortTimer);
+      return r;
+    },
+    function (err) {
+      clearTimeout(abortTimer);
+      throw err;
+    },
+  );
+}
+// Whether the server refused a change for good, e.g. as the judge was removed on another device; retrying would block the queue
+function isRejected(r) {
+  return [400, 403, 404, 422].indexOf(r.status) !== -1;
+}
+// A refused change is already applied here, so say so and go back to the server's state
+function handleRejected() {
+  openInfoModal(null, i18n("status.rejected"));
+  resync();
 }
 // Pushes queued score writes to the server
 function flush() {
   if (!ME) return;
   flushRoomOps();
+  flushTimerState();
   var keys = Object.keys(queue);
   if (!keys.length) {
     pending = pendingCount();
@@ -1252,23 +1292,27 @@ function timerBarMax(type) {
   return max;
 }
 
-// Applies a server timer payload (snapshot or broadcast) and rebuilds fired signals from the actual elapsed time,
+// Updates the server clock offset; an unconfirmed start was measured with the old one, so it moves along
+function syncServerClock(serverTime) {
+  var old = serverTimeOffsetMs;
+  serverTimeOffsetMs = serverTime * 1000 - Date.now();
+  if (timerUnsent && timer.startedAt)
+    timer.startedAt += (serverTimeOffsetMs - old) / 1000;
+}
+// Applies a server timer payload (snapshot, broadcast or answer) and rebuilds fired signals from the actual elapsed time,
 // since this also runs on every resync
-function applyTimerState(t, fromSnapshot) {
-  // A snapshot may predate an unconfirmed local action (e.g. one taken offline), so the local action wins;
-  // live broadcasts are always current and clear the flag
-  if (fromSnapshot) {
-    if (timerLocalAt && (t.updated_at || 0) < timerLocalAt) return;
-  } else {
-    timerLocalAt = 0;
-  }
+function applyTimerState(t) {
+  if ((t.updated_at || 0) <= timerSeenAt) return; // Known already, or requested before a newer change
+  // An own older change must not undo an unconfirmed one, but someone else's newer change wins, as in set_timer in server.py
+  if (timerUnsent && t.updated_by === ME.judge_id) return;
+  timerUnsent = false;
+  timerSeenAt = t.updated_at;
   timer = {
     type: t.type || null,
     status: t.status || "idle",
     durationMs: t.duration_ms || 0,
     elapsedMs: t.elapsed_ms || 0,
     startedAt: t.started_at || null,
-    updatedAt: t.updated_at || 0,
   };
   rebuildTimerFired();
   paintTimer();
@@ -1293,26 +1337,25 @@ function rebuildTimerFired() {
   });
   timerFired.overtimeIdx = overtimeIntervalIndex(timer.type, elapsed);
 }
-// Mirrors set_timer in server.py so actions apply instantly and offline; change both together
+// Applies an action instantly, also offline; returns whether it changed anything
 function applyTimerActionLocally(action, extra) {
   var nowServer = (Date.now() + serverTimeOffsetMs) / 1000;
   if (action === "start") {
-    if (!TIMER_TYPES[extra.type]) return;
+    if (!TIMER_TYPES[extra.type]) return false;
     timer = {
       type: extra.type,
       status: "running",
       durationMs: TIMER_TYPES[extra.type].durationMs,
       elapsedMs: 0,
       startedAt: nowServer,
-      updatedAt: nowServer,
     };
   } else if (action === "pause") {
-    if (timer.status !== "running") return;
+    if (timer.status !== "running") return false;
     timer.elapsedMs = timerElapsedMs(); // Before startedAt is cleared
     timer.startedAt = null;
     timer.status = "paused";
   } else if (action === "resume") {
-    if (timer.status !== "paused") return;
+    if (timer.status !== "paused") return false;
     timer.startedAt = nowServer;
     timer.status = "running";
   } else if (action === "reset") {
@@ -1320,7 +1363,7 @@ function applyTimerActionLocally(action, extra) {
     timer.startedAt = null;
     timer.status = "idle";
   } else if (action === "adjust") {
-    if (!timer.type) return;
+    if (!timer.type) return false;
     if (timer.status === "running") {
       // Moving startedAt earlier adds elapsed time; capped so it never goes below zero
       timer.startedAt = Math.min(
@@ -1331,29 +1374,74 @@ function applyTimerActionLocally(action, extra) {
       timer.elapsedMs = Math.max(0, timer.elapsedMs + extra.delta_ms);
     }
   } else {
-    return;
+    return false;
   }
-  timer.updatedAt = nowServer;
-  timerLocalAt = nowServer;
   rebuildTimerFired();
   paintTimer();
   refreshTimerModalControls();
+  return true;
 }
-// Local-first like write(): apply now, push after; the server broadcast then makes it authoritative
+// Local-first like write(): apply now, push after
 function timerActionRequest(action, extra) {
-  if (!ME) return;
-  applyTimerActionLocally(action, extra);
-  if (ME.pendingCreate) return; // Offline room, nothing to push to yet
-  var body = { action: action };
-  if (extra) for (var k in extra) body[k] = extra[k];
-  fetch(
+  if (!ME || !applyTimerActionLocally(action, extra)) return;
+  timerUnsent = true;
+  timerRev++;
+  pending = pendingCount();
+  paintBar();
+  flushTimerState();
+}
+// Pushes the complete timer state rather than the action, so a retry can't apply twice or start the clock late
+function flushTimerState() {
+  if (!ME || ME.pendingCreate || !timerUnsent || timerInFlight) return;
+  var session = ME;
+  var rev = timerRev;
+  var elapsed = timerElapsedMs();
+  timerInFlight = true;
+  fetchWithTimeout(
     "/api/rooms/" + ME.code + "/timer?token=" + encodeURIComponent(ME.token),
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify({
+        action: "set",
+        type: timer.type,
+        status: timer.status,
+        elapsed_ms: Math.max(0, Math.round(elapsed)),
+        started_at: (Date.now() + serverTimeOffsetMs - elapsed) / 1000,
+        base: Math.max(0, timerSeenAt),
+      }),
     },
-  ).catch(function () {});
+  )
+    .then(function (r) {
+      if (isRejected(r)) return null;
+      if (!r.ok) throw new Error("http " + r.status);
+      return r.json();
+    })
+    .then(function (res) {
+      if (ME !== session) return; // Left the room meanwhile
+      timerInFlight = false;
+      if (!res) {
+        timerUnsent = false;
+        timerSeenAt = -1; // Lets the snapshot replace the refused state
+        handleRejected();
+      } else {
+        syncServerClock(res.server_time);
+        var overruled = !res.ok && res.timer.updated_at > timerSeenAt;
+        // Changed again since sending otherwise, so that state still has to go out
+        if (overruled || rev === timerRev) {
+          timerUnsent = false;
+          applyTimerState(res.timer);
+        }
+      }
+      pending = pendingCount();
+      paintBar();
+      flushTimerState();
+    })
+    .catch(function () {
+      if (ME !== session) return;
+      timerInFlight = false;
+      scheduleFlush(3000); // Retry after a failed sync
+    });
 }
 function startTimer(type) {
   timerAudioCtx_();
@@ -1782,6 +1870,7 @@ function connect() {
       m.judges.forEach(function (j) {
         peers[j.id] = j;
       });
+      applyRoomOps(roomQueue);
       if (view === "chair" || view === "namen" || isDesktopWidth()) render();
     } else if (m.type === "deductions") {
       deductions[m.speaker_idx] = m.level;
@@ -1817,6 +1906,7 @@ function connect() {
       handleRestored();
     } else if (m.type === "spread_open") {
       spreadOpen = m.open;
+      applyRoomOps(roomQueue);
       updateChairTab();
       if (view === "chair" || isDesktopWidth()) render();
     } else if (m.type === "free_speakers") {
@@ -1827,6 +1917,7 @@ function connect() {
       render();
     } else if (m.type === "timer") {
       applyTimerState(m.timer);
+      pending = pendingCount();
     }
   };
   ws.onclose = function () {
@@ -1883,12 +1974,15 @@ function resync() {
       });
       // Local state always wins over server state
       remote[ME.judge_id] = Object.assign({}, remote[ME.judge_id] || {}, mine);
+      Object.keys(clearedCells).forEach(function (k) {
+        delete remote[ME.judge_id][k];
+      });
       ME.is_chair = s.me.is_chair;
       spreadOpen = !!s.spread_open;
       freeSpeakerCount = s.free_speakers || 3;
-      updateChairTab();
-      serverTimeOffsetMs = s.server_time * 1000 - Date.now();
-      applyTimerState(s.timer || {}, true);
+      syncServerClock(s.server_time);
+      applyTimerState(s.timer || {});
+      pending = pendingCount();
 
       deductions = {};
       (s.deductions || []).forEach(function (d) {
@@ -1911,6 +2005,7 @@ function resync() {
         offlineScores[r.offline_id][r.target] = r.points;
       });
       applyRoomOps(roomAcked.slice(ackedBefore).concat(roomQueue));
+      updateChairTab();
       snapToActiveSpeaker(); // Only now, since an unsent free-speaker count may still apply
       saveRoomState();
 
@@ -1942,9 +2037,10 @@ function applyExclusion(judgeId, target, excluded) {
   });
 }
 
-// Unsent deductions, exclusions, free-speaker counts and offline-judge changes, oldest first; offline judges are managed and scored only by the chair
+// Unsent changes to the room other than own scores, oldest first; offline judges are managed and scored only by the chair
 // {kind: "deduction", target, level}, {kind: "exclusion", target, excluded}, {kind: "judge", id, name}, {kind: "hidden", id, hidden},
-// {kind: "score", id, target, points}, {kind: "remove", id}, {kind: "free", count}
+// {kind: "score", id, target, points}, {kind: "remove", id}, {kind: "free", count},
+// {kind: "share", open}, {kind: "trainee", id, hidden}
 var roomQueue = [];
 var roomInFlight = null;
 // Confirmed changes of this session, so a snapshot requested before a confirmation can't undo it (see resync())
@@ -1969,6 +2065,10 @@ function applyRoomOps(ops) {
       applyExclusion(ME.judge_id, op.target, op.excluded);
     } else if (op.kind === "free") {
       freeSpeakerCount = op.count;
+    } else if (op.kind === "share") {
+      spreadOpen = op.open;
+    } else if (op.kind === "trainee") {
+      if (peers[op.id]) peers[op.id].hidden = op.hidden;
     } else if (op.kind === "judge") {
       var old = offlineJudges[op.id];
       offlineJudges[op.id] = { name: op.name, hidden: !!(old && old.hidden) };
@@ -2020,6 +2120,12 @@ function roomOpRequest(op) {
   } else if (op.kind === "free") {
     path = "/free_speakers";
     query = "count=" + op.count + "&";
+  } else if (op.kind === "share") {
+    path = "/spread_open";
+    query = "open=" + op.open + "&";
+  } else if (op.kind === "trainee") {
+    path = "/judges/" + encodeURIComponent(op.id) + "/hidden";
+    query = "hidden=" + op.hidden + "&";
   } else if (op.kind === "judge") body = { id: op.id, name: op.name };
   else if (op.kind === "score") {
     path = "/offline-scores";
@@ -2056,18 +2162,10 @@ function flushRoomOps() {
   var op = roomQueue[0];
   roomInFlight = op;
   var req = roomOpRequest(op);
-  // A hung request would block the queue
-  var abort = window.AbortController ? new AbortController() : null;
-  if (abort) req.opts.signal = abort.signal;
-  var abortTimer = setTimeout(function () {
-    if (abort) abort.abort();
-  }, 15000);
-  fetch(req.url, req.opts)
+  fetchWithTimeout(req.url, req.opts)
     .then(function (r) {
-      // Rejected for good, e.g. the judge was removed on another device; retrying would block the queue
-      var rejected = [400, 403, 404, 422].indexOf(r.status) !== -1;
+      var rejected = isRejected(r);
       if (!r.ok && !rejected) throw new Error("http " + r.status);
-      clearTimeout(abortTimer);
       if (roomInFlight !== op) return; // Left the room meanwhile
       roomInFlight = null;
       if (r.ok) roomAcked.push(op);
@@ -2077,10 +2175,10 @@ function flushRoomOps() {
       saveRoomState();
       pending = pendingCount();
       paintBar();
+      if (rejected) handleRejected();
       flushRoomOps();
     })
     .catch(function () {
-      clearTimeout(abortTimer);
       if (roomInFlight !== op) return;
       roomInFlight = null;
       scheduleFlush(3000); // Retry after a failed sync
@@ -2172,10 +2270,11 @@ function resetRoomState() {
     durationMs: 0,
     elapsedMs: 0,
     startedAt: null,
-    updatedAt: 0,
   };
   timerFired = {};
-  timerLocalAt = 0;
+  timerSeenAt = 0;
+  timerUnsent = false;
+  timerInFlight = false;
   timerWidgetParts = null;
   serverTimeOffsetMs = 0;
   online = false;
@@ -2970,17 +3069,8 @@ function confirmHiddenToggle(id, name, goingHidden) {
         setOfflineHidden(offlineRealId(id), goingHidden);
         return;
       }
-      fetch(
-        "/api/rooms/" +
-          ME.code +
-          "/judges/" +
-          id +
-          "/hidden?hidden=" +
-          goingHidden +
-          "&token=" +
-          encodeURIComponent(ME.token),
-        { method: "POST" },
-      );
+      writeRoomOp({ kind: "trainee", id: id, hidden: goingHidden });
+      render();
     },
   });
 }
@@ -4439,20 +4529,9 @@ function dashFreigebenToggle() {
 }
 // Chair-only: releases or locks the spreads for wings (desktop Freigeben tab and the mobile Spreads tab)
 function toggleSpreadOpen() {
-  var next = !spreadOpen;
-  fetch(
-    "/api/rooms/" +
-      ME.code +
-      "/spread_open?open=" +
-      next +
-      "&token=" +
-      encodeURIComponent(ME.token),
-    { method: "POST" },
-  ).then(function () {
-    spreadOpen = next;
-    updateChairTab();
-    render();
-  });
+  writeRoomOp({ kind: "share", open: !spreadOpen });
+  updateChairTab();
+  render();
 }
 
 // Builds a desktop view as folder-tabbed sections, remembering the open tab per view;
