@@ -8223,7 +8223,7 @@ document.getElementById("lobbyTabs").addEventListener("click", function (e) {
 });
 
 // Lobby OpenTab pane: every tournament registered on this device with the judge's ballots
-var otTournamentOpen = {}; // tournament_id -> unfolded or not; by default only the newest is
+var otTournamentOpen = {}; // tournament_id -> true while unfolded; all start folded, so opening the pane doesn't query OpenTab
 var otTournamentLoading = {};
 var otTournamentError = {};
 var otAddingLink = false;
@@ -8237,11 +8237,6 @@ function otTournamentIds() {
   return Object.keys(all).sort(function (a, b) {
     return all[b].added - all[a].added;
   });
-}
-function otIsTournamentOpen(id) {
-  return id in otTournamentOpen
-    ? otTournamentOpen[id]
-    : id === otTournamentIds()[0];
 }
 // fetch() rejects with a TypeError when our own server can't be reached
 function otErrorText(err) {
@@ -8287,12 +8282,13 @@ function otNextRoundFrom(rounds) {
 function otRefreshOpenTournaments() {
   var all = otLoadTournaments();
   Object.keys(all).forEach(function (id) {
-    if (!otIsTournamentOpen(id)) return;
+    // A tournament connected inside a room has no name yet, so it loads once even while folded
+    if (!otTournamentOpen[id] && all[id].name) return;
     if (Date.now() - (all[id].loaded || 0) > OT_STALE_MS) otLoadRounds(id);
   });
 }
-// Reloads a tournament's rounds, then the ballots behind them for the team names
-function otLoadRounds(id) {
+// Reloads a tournament's rounds, then the ballots behind them for the team names; known ballots are only fetched again with allBallots
+function otLoadRounds(id, allBallots) {
   var t = otLoadTournaments()[id];
   if (!t || otTournamentLoading[id]) return;
   var token = otLoadTokens()[id];
@@ -8318,8 +8314,12 @@ function otLoadRounds(id) {
           loaded: Date.now(),
         });
         renderLobbyOpentab();
+        var known = otLoadTournaments()[id].ballots || {};
+        var missing = rounds.filter(function (r) {
+          return allBallots || !known[r.debateId];
+        });
         return Promise.all(
-          rounds.map(function (r) {
+          missing.map(function (r) {
             return otGetDebate(t.apiBase, token, r.debateId).then(
               function (ballot) {
                 var cur = otLoadTournaments()[id];
@@ -8505,7 +8505,7 @@ function otRoundsTable(id, t, isNewest) {
   return table;
 }
 function otTournamentSection(id, t, isNewest) {
-  var open = otIsTournamentOpen(id);
+  var open = !!otTournamentOpen[id];
   var tournamentName = t.name || i18n("opentab.unnamed");
   var sec = el("div", "ottour");
   var head = el("div", "ottourhead");
@@ -8530,7 +8530,7 @@ function otTournamentSection(id, t, isNewest) {
   var reload = el("button", "juryab", i18n("opentab.reloadRounds"));
   reload.type = "button";
   reload.addEventListener("click", function () {
-    otLoadRounds(id);
+    otLoadRounds(id, true);
   });
   head.appendChild(reload);
   var remove = el("button", "juryab", i18n("opentab.disconnect"));
@@ -8619,6 +8619,7 @@ document.getElementById("otConnect").addEventListener("click", function () {
     .then(function (reg) {
       otSaveRegistration(apiBase, reg);
       otTournamentOpen = {};
+      otTournamentOpen[reg.tournament_id] = true;
       input.value = "";
       otAddingLink = false;
       renderLobbyOpentab();
