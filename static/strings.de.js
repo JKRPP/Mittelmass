@@ -140,10 +140,21 @@ var STRINGS_DE = {
   "lobby.install": "Als App installieren",
   "lobby.installNote":
     'Öffne das Browsermenü und wähle "Zum Startbildschirm hinzufügen" bzw. "App installieren".',
-  "lobby.recentHeading": "Zuletzt beigetreten",
+  "lobby.recentHeading": "Vorherige Räume",
   "lobby.recentCode": "Code",
   "lobby.recentJudges": "Jurierende",
   "lobby.recentCreated": "Erstellt",
+  "lobby.deleteRooms": "Räume löschen",
+  "lobby.deleteOld": "Alte Räume löschen",
+  "lobby.deleteOldTitle":
+    "Räume löschen, die hier seit {n} Tagen nicht geöffnet wurden?",
+  "lobby.deleteAll": "Alle Räume löschen",
+  "lobby.deleteAllTitle": "Alle Räume von diesem Gerät löschen?",
+  "lobby.deleteText":
+    "Anzahl der Räume: {n}. Deine Notizen und die Namen der Redenden sind nur auf diesem Gerät gespeichert und können nicht wiederhergestellt werden. Auf dem Server werden die Räume dadurch nicht gelöscht.",
+  "lobby.deleteUnsent":
+    "Räume mit Eingaben, die noch nicht auf dem Server sind: {n}. Auch diese Eingaben gehen verloren.",
+  "lobby.deleteConfirm": "Löschen",
   "lobby.reopen": "Raum {code} wieder öffnen",
   "lobby.connecting": "Verbinde …",
   "lobby.errName": "Bitte gib deinen Namen ein.",
@@ -174,6 +185,7 @@ var STRINGS_DE = {
   "status.pending": "{n} ausstehend",
   "status.offlinePending": "offline - {n} gespeichert",
   "status.offline": "offline",
+  "status.saveFailed": "Nicht auf diesem Gerät gespeichert",
   "status.roomGone": "Raum gelöscht",
   "status.rejected":
     "Der Server hat eine Änderung abgelehnt. Sie wurde zurückgenommen.",
@@ -187,6 +199,11 @@ var STRINGS_DE = {
   "room.leaveTitle": "Raum verlassen?",
   "room.leaveText":
     "Deine Eingaben bleiben gespeichert. Du kannst dem Raum über die Startseite wieder beitreten.",
+  "room.leaveUnsavedText":
+    "Deine letzten Eingaben konnten nicht auf diesem Gerät gespeichert werden. Notizen und Namen der Redenden gehen beim Verlassen verloren.",
+  "room.saveFailedTitle": "Speichern fehlgeschlagen",
+  "room.saveFailedText":
+    "Der Browser kann auf diesem Gerät nichts mehr speichern. Neue Notizen und Namen der Redenden gehen verloren, wenn du die Seite neu lädst oder den Raum verlässt. Kopiere sie vorher an einen anderen Ort.",
   "room.copyLink": "Link kopieren",
   "room.copied": "Kopiert",
   "room.qrCode": "QR-Code",
@@ -319,7 +336,8 @@ var STRINGS_DE = {
     "Noch keine Rede von zwei Jurierenden vollständig bewertet.",
   "chair.noTeamSpreads":
     "Noch keine Teamkategorie von zwei Jurierenden vollständig bewertet.",
-  "dash.provisional": "Vorläufig - noch nicht alle Punkte dieses Teams eingetragen",
+  "dash.provisional":
+    "Vorläufig - noch nicht alle Punkte dieses Teams eingetragen",
   "dash.includeTrainees": "Spread inkl. Trainees",
   "dash.share": "Für Wings / Trainees",
   "dash.locked": "Gesperrt",

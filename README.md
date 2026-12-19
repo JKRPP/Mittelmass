@@ -176,7 +176,9 @@ lobby. See "Rate limiting" in `server.py`.
 
 **Rooms expire.** A room nobody has used for 90 days is deleted with everything
 in it (`ROOM_MAX_AGE_DAYS` in `server.py`, also stated on `/datenschutz`). A
-device that still has it open says so and keeps its own scores locally. Review
+device that still has it open says so and keeps its own scores locally. Rooms
+stored on a device stay there until the user deletes old or all rooms in the
+lobby's room list. Review
 `static/datenschutz.html` whenever what the server stores changes.
 
 ### Identity

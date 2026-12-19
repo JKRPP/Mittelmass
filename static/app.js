@@ -8,10 +8,14 @@ var LS = {
       return d;
     }
   },
+  // Returns whether it worked; storage can be full or blocked
   set: function (k, v) {
     try {
       localStorage.setItem(k, JSON.stringify(v));
-    } catch (e) {}
+      return true;
+    } catch (e) {
+      return false;
+    }
   },
   del: function (k) {
     try {
@@ -661,7 +665,7 @@ var otSaveTimer = null;
 function saveOtState() {
   clearTimeout(otSaveTimer);
   otSaveTimer = setTimeout(function () {
-    if (ME) LS.set("opd.opentab." + ME.code, otState);
+    saveRoomData("opentab", otState);
   }, 150);
 }
 // OpenTab registration tokens by tournament_id, shared across rooms so later rounds reuse them
@@ -772,9 +776,9 @@ function kk(t, c) {
 }
 function saveLocal() {
   if (!ME) return;
-  LS.set("opd.scores." + ME.code, mine);
-  LS.set("opd.queue." + ME.code, queue);
   LS.set("opd.seq", seq);
+  saveRoomData("scores", mine);
+  saveRoomData("queue", queue);
 }
 function loadLocal() {
   mine = LS.get("opd.scores." + ME.code, {}) || {};
@@ -817,7 +821,7 @@ function setName(s, text) {
   speakerNames["s" + s] = text;
   clearTimeout(namesSaveTimer);
   namesSaveTimer = setTimeout(function () {
-    if (ME) LS.set("opd.names." + ME.code, speakerNames);
+    saveRoomData("names", speakerNames);
   }, 300);
 }
 // SPEAKERS[s].label with the typed speaker name appended in parentheses
@@ -835,7 +839,7 @@ function setNote(s, groupKey, text) {
   notes[noteKey(s, groupKey)] = text;
   clearTimeout(notesSaveTimer);
   notesSaveTimer = setTimeout(function () {
-    if (ME) LS.set("opd.notes." + ME.code, notes);
+    saveRoomData("notes", notes);
   }, 300);
 }
 function teamNoteKey(t, groupKey) {
@@ -848,8 +852,68 @@ function setTeamNote(t, groupKey, text) {
   notes[teamNoteKey(t, groupKey)] = text;
   clearTimeout(notesSaveTimer);
   notesSaveTimer = setTimeout(function () {
-    if (ME) LS.set("opd.notes." + ME.code, notes);
+    saveRoomData("notes", notes);
   }, 300);
+}
+
+// Everything stored per room, as "opd.<kind>.<code>"
+var ROOM_LS_KINDS = [
+  "session",
+  "scores",
+  "queue",
+  "room",
+  "notes",
+  "names",
+  "opentab",
+  "view",
+  "dashboardView",
+];
+// Forgets a room on this device, including its entry in the recent list
+function deleteStoredRoom(code) {
+  ROOM_LS_KINDS.forEach(function (kind) {
+    LS.del("opd." + kind + "." + code);
+  });
+  LS.set(
+    "opd.recent",
+    (LS.get("opd.recent", []) || []).filter(function (r) {
+      return r.code !== code;
+    }),
+  );
+}
+// Whether the open room's latest state couldn't be stored; the notice shows once per visit
+var saveFailed = false,
+  saveFailNotified = false;
+function setSaveFailed(failed) {
+  if (failed === saveFailed) return;
+  saveFailed = failed;
+  paintBar();
+  if (failed && !saveFailNotified) {
+    saveFailNotified = true;
+    openInfoModal(i18n("room.saveFailedTitle"), i18n("room.saveFailedText"));
+  }
+}
+// Stores one part of the open room; after a failure every part is retried, as any of them may be outdated
+function saveRoomData(kind, value) {
+  if (!ME) return;
+  var ok = LS.set("opd." + kind + "." + ME.code, value);
+  if (!ok || saveFailed) setSaveFailed(!saveWholeRoom());
+}
+// Returns whether every part was stored; only valid once loadLocal() has run
+function saveWholeRoom() {
+  var parts = {
+    session: ME,
+    scores: mine,
+    queue: queue,
+    room: roomState(),
+    notes: notes,
+    names: speakerNames,
+    opentab: otState,
+  };
+  var ok = LS.set("opd.seq", seq);
+  Object.keys(parts).forEach(function (kind) {
+    if (!LS.set("opd." + kind + "." + ME.code, parts[kind])) ok = false;
+  });
+  return ok;
 }
 
 // OpenTab judge-ballot API (see JUDGE_BALLOT_API.md)
@@ -2065,16 +2129,18 @@ var roomQueue = [];
 var roomInFlight = null;
 // Confirmed changes of this session, so a snapshot requested before a confirmation can't undo it (see resync())
 var roomAcked = [];
-function saveRoomState() {
-  if (!ME) return;
-  LS.set("opd.room." + ME.code, {
+function roomState() {
+  return {
     judges: offlineJudges,
     scores: offlineScores,
     deductions: deductions,
     exclusions: myExclusions,
     freeSpeakers: freeSpeakerCount,
     queue: roomQueue,
-  });
+  };
+}
+function saveRoomState() {
+  saveRoomData("room", roomState());
 }
 // Applies changes to the local state, on entry and again over whatever the server sends
 function applyRoomOps(ops) {
@@ -2311,6 +2377,8 @@ function resetRoomState() {
   dashIncludeTrainees = false;
   lastFocusByView = {};
   promotingOffline = false;
+  saveFailed = false;
+  saveFailNotified = false;
   paintTimer();
   showView("namen");
 }
@@ -2340,9 +2408,14 @@ function setLanguage(lang) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       // Names, notes and OpenTab state are saved with a delay the reload would cut off
       if (ME) {
-        LS.set("opd.names." + ME.code, speakerNames);
-        LS.set("opd.notes." + ME.code, notes);
-        LS.set("opd.opentab." + ME.code, otState);
+        if (!saveWholeRoom()) {
+          setSaveFailed(true);
+          openInfoModal(
+            i18n("room.saveFailedTitle"),
+            i18n("room.saveFailedText"),
+          );
+          return;
+        }
       } else {
         // A name already typed in the lobby survives the reload
         var typedName = document.getElementById("nm").value.trim();
@@ -2476,8 +2549,9 @@ function paintBar() {
   d.className = "dot " + (online ? "on" : "off");
   var showPending = pendingTextDue();
   // Fully synced shows no text (the green dot says it); text only appears for slow pending writes or a lost connection
-  s.textContent =
-    ME && ME.pendingCreate
+  s.textContent = saveFailed
+    ? i18n("status.saveFailed")
+    : ME && ME.pendingCreate
       ? i18n("status.offlineRoom")
       : ME && ME.gone
         ? i18n("status.roomGone")
@@ -2561,7 +2635,7 @@ function teamPunkte(t) {
   }
   return Math.max(0, sum);
 }
-// Totals for any room judge id (including offline ones), for OpenTab ballots built on other judges' behalf;
+// Totals for any room judge id (including offline ones), never below 0, for the chair's results and OpenTab ballots;
 // null until fully scored, to tell "not done" from zero
 function personPunkteFor(judgeId, s) {
   if (isOfflineId(judgeId)) {
@@ -3156,19 +3230,6 @@ function computeChairSummary(includeHidden) {
     }
     return peers[id] ? peers[id].name : id;
   }
-  function remoteTotal(id, s) {
-    if (isOfflineId(id)) {
-      var v = (offlineScores[offlineRealId(id)] || {})["s" + s];
-      return v === undefined ? null : v;
-    }
-    var sum = 0;
-    for (var c = 0; c < NC; c++) {
-      var v = (remote[id] || {})[kk("s" + s, CRITERIA[c].key)];
-      if (v === undefined) return null;
-      sum += v;
-    }
-    return sum - deductionPoints(s);
-  }
   function remoteTeamTotal(id, t) {
     if (isOfflineId(id)) {
       var v = (offlineScores[offlineRealId(id)] || {})["t" + t];
@@ -3195,17 +3256,19 @@ function computeChairSummary(includeHidden) {
     return teamPunkteFor(id, t) !== null;
   }
 
+  function judgeValue(j) {
+    return j.v;
+  }
+
   var cells = [];
   function scan(target, criterion, label) {
     var vals = [],
-      names = [],
       judges = [];
     ids.forEach(function (id) {
       if (!includedFor(id, target)) return;
       var v = (remote[id] || {})[kk(target, criterion)];
       if (v !== undefined) {
         vals.push(v);
-        names.push(peers[id].name + " " + v);
         judges.push({ name: peers[id].name, v: v });
       }
     });
@@ -3217,7 +3280,6 @@ function computeChairSummary(includeHidden) {
       spread: mx - mn,
       avg: mean(vals),
       n: vals.length,
-      detail: names.join(" - "),
       judges: judges,
       key: target + "/" + criterion,
     });
@@ -3290,30 +3352,36 @@ function computeChairSummary(includeHidden) {
     return b.spread - a.spread;
   });
 
-  // Sorted by total score
-  var totals = [];
-  activeSpeakerIndices().forEach(function (s) {
-    var vals = [],
-      names = [],
-      judges = [];
+  // Each speech's totals from the judges counted for it, the single source for every speaker average below
+  var speakerJudges = SPEAKERS.map(function (_, s) {
+    var judges = [];
     ids.forEach(function (id) {
       if (!includedFor(id, "s" + s)) return;
-      var v = remoteTotal(id, s);
-      if (v !== null) {
-        vals.push(v);
-        names.push(nameOf(id) + " " + v);
-        judges.push({ name: nameOf(id), v: v });
-      }
+      var v = personPunkteFor(id, s);
+      if (v !== null) judges.push({ name: nameOf(id), v: v });
     });
-    if (!vals.length) return;
-    var mx = Math.max.apply(null, vals),
-      mn = Math.min.apply(null, vals);
-    totals.push({
+    return judges;
+  });
+  // Full result overview in speaking order
+  var speakerRows = speakerJudges.map(function (judges, s) {
+    return {
       label: speakerLabel(s),
-      spread: mx - mn,
-      avg: mean(vals),
-      n: vals.length,
-      detail: names.join(" - "),
+      avg: mean(judges.map(judgeValue)),
+      n: judges.length,
+    };
+  });
+
+  // Sorted by spread
+  var totals = [];
+  activeSpeakerIndices().forEach(function (s) {
+    var judges = speakerJudges[s];
+    if (!judges.length) return;
+    var vals = judges.map(judgeValue);
+    totals.push({
+      label: speakerRows[s].label,
+      spread: Math.max.apply(null, vals) - Math.min.apply(null, vals),
+      avg: speakerRows[s].avg,
+      n: judges.length,
       judges: judges,
       key: "s" + s,
       order: s,
@@ -3323,16 +3391,6 @@ function computeChairSummary(includeHidden) {
     return b.spread - a.spread;
   });
 
-  // Full result overview in speaking order
-  var speakerRows = SPEAKERS.map(function (_, s) {
-    var vals = [];
-    ids.forEach(function (id) {
-      if (!includedFor(id, "s" + s)) return;
-      var v = remoteTotal(id, s);
-      if (v !== null) vals.push(v);
-    });
-    return { label: speakerLabel(s), avg: mean(vals), n: vals.length };
-  });
   // An inactive free speaker's stale average must not win best speech
   var bestSpeakerAvg = speakerRows.reduce(function (m, r, s) {
     return isActiveSpeaker(s) && r.avg !== null && r.avg > m ? r.avg : m;
@@ -3352,13 +3410,7 @@ function computeChairSummary(includeHidden) {
     var speakerSum = 0,
       scoredCount = 0;
     teamSpeakers.forEach(function (s) {
-      var svals = [];
-      ids.forEach(function (id) {
-        if (!includedFor(id, "s" + s)) return;
-        var v = remoteTotal(id, s);
-        if (v !== null) svals.push(v);
-      });
-      var avg = mean(svals);
+      var avg = speakerRows[s].avg;
       if (avg === null) return;
       speakerSum += avg;
       scoredCount++;
@@ -3385,7 +3437,6 @@ function computeChairSummary(includeHidden) {
     ids: ids,
     includedFor: includedFor,
     nameOf: nameOf,
-    remoteTotal: remoteTotal,
     remoteTeamTotal: remoteTeamTotal,
     teamEntered: teamEntered,
     teamComplete: teamComplete,
@@ -3504,7 +3555,7 @@ function fullBallotTable(summary, short) {
     var vals = [],
       tds = [];
     chairFirst.forEach(function (id) {
-      var v = summary.remoteTotal(id, s);
+      var v = personPunkteFor(id, s);
       var td = el("td", null, v === null ? "-" : String(v));
       tr.appendChild(td);
       vals.push(summary.includedFor(id, "s" + s) ? v : null);
@@ -3579,7 +3630,7 @@ function fullBallotTable(summary, short) {
       var speakerSum = 0,
         complete = true;
       teamSpeakers.forEach(function (s) {
-        var v = summary.remoteTotal(id, s);
+        var v = personPunkteFor(id, s);
         if (v === null) {
           complete = false;
           return;
@@ -4318,34 +4369,34 @@ document.getElementById("dashNav").addEventListener("click", function (e) {
   setDashboardView(b.dataset.dv);
   render();
 });
-// PageUp/PageDown cycle the nav views
-document.addEventListener("keydown", function (e) {
-  if (!ME || !isDesktopWidth()) return;
-  if (e.key !== "PageUp" && e.key !== "PageDown") return;
-  var btns = [].slice.call(
+function visibleNavButtons() {
+  return [].slice.call(
     document.querySelectorAll("#dashNav button[data-dv]:not(.hide)"),
   );
-  if (btns.length < 2) return;
-  var ev = effectiveDashboardView();
-  var idx = 0;
-  for (var i = 0; i < btns.length; i++) {
-    if (btns[i].dataset.dv === ev) {
-      idx = i;
-      break;
-    }
-  }
-  var dir = e.key === "PageDown" ? 1 : -1;
-  var nextIdx = (idx + dir + btns.length) % btns.length;
-  e.preventDefault();
+}
+// Keyboard switch to another nav view, remembering focus per view
+function jumpToDashboardView(target) {
   var ae = document.activeElement;
-  if (ae && ae.id) lastFocusByView[ev] = ae.id;
+  if (ae && ae.id) lastFocusByView[effectiveDashboardView()] = ae.id;
   commitActiveInput();
-  var target = btns[nextIdx].dataset.dv;
   setDashboardView(target);
   render();
   var restoreId = lastFocusByView[target];
   var restoreEl = restoreId && document.getElementById(restoreId);
   if (restoreEl) restoreEl.focus();
+}
+// PageUp/PageDown cycle the nav views
+document.addEventListener("keydown", function (e) {
+  if (!ME || !isDesktopWidth()) return;
+  if (e.key !== "PageUp" && e.key !== "PageDown") return;
+  var views = visibleNavButtons().map(function (b) {
+    return b.dataset.dv;
+  });
+  if (views.length < 2) return;
+  e.preventDefault();
+  var idx = Math.max(0, views.indexOf(effectiveDashboardView()));
+  var dir = e.key === "PageDown" ? 1 : -1;
+  jumpToDashboardView(views[(idx + dir + views.length) % views.length]);
 });
 
 // Commits a pending score edit and blurs notes before a shortcut navigates,
@@ -4355,26 +4406,14 @@ function commitActiveInput() {
   if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) ae.blur();
 }
 
-// Alt+1..9 jump to a visible #dashNav tab, remembering focus per view
+// Alt+1..9 jump to a visible #dashNav tab
 document.addEventListener("keydown", function (e) {
   if (!ME || !isDesktopWidth()) return;
   if (!e.altKey || !/^[1-9]$/.test(e.key)) return;
-  var btns = [].slice.call(
-    document.querySelectorAll("#dashNav button[data-dv]:not(.hide)"),
-  );
-  var idx = Number(e.key) - 1;
-  if (idx >= btns.length) return;
+  var btn = visibleNavButtons()[Number(e.key) - 1];
+  if (!btn) return;
   e.preventDefault();
-  var fromEv = effectiveDashboardView();
-  var ae = document.activeElement;
-  if (ae && ae.id) lastFocusByView[fromEv] = ae.id;
-  commitActiveInput();
-  var target = btns[idx].dataset.dv;
-  setDashboardView(target);
-  render();
-  var restoreId = lastFocusByView[target];
-  var restoreEl = restoreId && document.getElementById(restoreId);
-  if (restoreEl) restoreEl.focus();
+  jumpToDashboardView(btn.dataset.dv);
 });
 
 // Holding Alt reveals key badges on the nav tabs and timer; numbers follow the visible tabs
@@ -4483,9 +4522,9 @@ document.addEventListener("keydown", function (e) {
   var ev = effectiveDashboardView();
   if (ev !== "blatt" && ev !== "teampoints") return;
   e.preventDefault();
-  commitActiveInput();
   var ae = document.activeElement;
   if (ae && ae.id) lastFocusByView[ev] = ae.id;
+  commitActiveInput();
   var target = ev === "blatt" ? "teampoints" : "blatt";
   setDashboardView(target);
   render();
@@ -4715,7 +4754,7 @@ function dashWertungTable(summary, spreadSummary) {
       cls: teamClass(teamOf(s)) + (deductionLevel(s) ? " deducted" : ""),
       label: speakerLabel(s),
       cellFor: function (id) {
-        var v = summary.remoteTotal(id, s);
+        var v = personPunkteFor(id, s);
         return {
           text: v === null ? "-" : String(v),
           cls: summary.includedFor(id, "s" + s) ? null : "trainee",
@@ -4943,7 +4982,7 @@ function dashBallotTable(summary, s) {
     rows: CRITERIA,
     totalLabel: i18n("common.total"),
     totalFor: function (id) {
-      return summary.remoteTotal(id, s);
+      return personPunkteFor(id, s);
     },
     totalSpread: spreadOfKey(summary.totals, "s" + s),
     extraRow: function (ncols) {
@@ -5225,7 +5264,7 @@ function leaveSettingIcon() {
     closeMenu();
     openConfirmModal({
       title: i18n("room.leaveTitle"),
-      text: i18n("room.leaveText"),
+      text: saveFailed ? i18n("room.leaveUnsavedText") : i18n("room.leaveText"),
       confirmLabel: i18n("room.leave"),
       onConfirm: leaveRoom,
     });
@@ -5416,7 +5455,7 @@ function dashEinzelTable(summary) {
         scored = 0,
         speakers = speakersOfTeam(t);
       speakers.forEach(function (s) {
-        var v = summary.remoteTotal(id, s);
+        var v = personPunkteFor(id, s);
         if (v === null) return;
         speakerSum += v;
         scored++;
@@ -5441,7 +5480,7 @@ function dashEinzelTable(summary) {
         tp: tp,
         dec: false,
         scoreOf: function (s) {
-          return summary.remoteTotal(id, s);
+          return personPunkteFor(id, s);
         },
       }),
     };
@@ -5654,9 +5693,9 @@ function focusNextNumberInput(inp) {
   if (next) next.focus();
 }
 
-// Shared digit filter, select-on-focus and Enter-to-next for desktop number fields;
-// opts: {width, extraClass}, width: false leaves sizing to CSS
-function schnellNumberInput(opts) {
+// Shared character filter, select-on-focus and Enter-to-next for desktop score fields, taking numbers or, given a grade mode, its grade characters;
+// opts: {width, extraClass, onEnter}, width: false leaves sizing to CSS
+function schnellNumberInput(opts, grade) {
   opts = opts || {};
   var inp = el(
     "input",
@@ -5664,53 +5703,25 @@ function schnellNumberInput(opts) {
   );
   // type=text, since a number input reports "" for unparsable text and would look filled while committing nothing
   inp.type = "text";
-  inp.inputMode = "numeric";
+  inp.inputMode = grade ? "text" : "numeric";
+  if (grade) inp.autocomplete = "off";
   if (opts.width !== false) inp.style.width = opts.width || "95px";
   // Select the value on focus so typing overwrites it
   inp.addEventListener("focus", function () {
     inp.select();
   });
   inp.addEventListener("input", function () {
-    var digits = inp.value.replace(/[^0-9]/g, "");
-    if (digits !== inp.value) inp.value = digits;
-  });
-  inp.addEventListener("keydown", function (e) {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      inp.blur(); // Commits the value (fires "change") before moving on
-      if (opts.onEnter) opts.onEnter(inp);
-      else focusNextNumberInput(inp);
-    }
-  });
-  return inp;
-}
-
-// Grade-mode counterpart to schnellNumberInput with the same opts, restricted to the mode's grade characters
-function gradeTextInput(opts, mode) {
-  opts = opts || {};
-  var inp = el(
-    "input",
-    "schnellinput" + (opts.extraClass ? " " + opts.extraClass : ""),
-  );
-  inp.type = "text";
-  inp.inputMode = "text";
-  inp.autocomplete = "off";
-  if (opts.width !== false) inp.style.width = opts.width || "95px";
-  inp.addEventListener("focus", function () {
-    inp.select();
-  });
-  inp.addEventListener("input", function () {
-    var clean =
-      mode === "letters"
-        ? inp.value.toUpperCase().replace(/[^A-F+-]/g, "")
-        : inp.value.replace(/[^1-6+-]/g, "");
-    clean = clean.slice(0, 2);
+    var clean = !grade
+      ? inp.value.replace(/[^0-9]/g, "")
+      : grade === "letters"
+        ? inp.value.toUpperCase().replace(/[^A-F+-]/g, "").slice(0, 2)
+        : inp.value.replace(/[^1-6+-]/g, "").slice(0, 2);
     if (clean !== inp.value) inp.value = clean;
   });
   inp.addEventListener("keydown", function (e) {
     if (e.key === "Enter") {
       e.preventDefault();
-      inp.blur();
+      inp.blur(); // Commits the value (fires "change") before moving on
       if (opts.onEnter) opts.onEnter(inp);
       else focusNextNumberInput(inp);
     }
@@ -5747,9 +5758,7 @@ function commitScoreField(inp, max, target, criterion, kind, refresh) {
 function schnellSpeakerInput(s, c) {
   var grade = gradeInputMode("speaker");
   // Grid cells size the field, so no fixed width
-  var inp = grade
-    ? gradeTextInput({ width: false }, grade)
-    : schnellNumberInput({ width: false });
+  var inp = schnellNumberInput({ width: false }, grade);
   function refresh() {
     var v = sget(s, c);
     inp.value = v === null ? "" : grade ? gradeMarkFor(v, grade) : String(v);
@@ -5766,9 +5775,7 @@ function schnellSpeakerInput(s, c) {
 function schnellTeamInput(t, catIdx) {
   var cat = TEAMCATS[catIdx];
   var grade = gradeInputMode("team");
-  var inp = grade
-    ? gradeTextInput({ width: false }, grade)
-    : schnellNumberInput({ width: false });
+  var inp = schnellNumberInput({ width: false }, grade);
   function refresh() {
     var v = tget(t, catIdx);
     inp.value =
@@ -6053,14 +6060,9 @@ function offlineArrowKeys(e) {
     return true;
   });
 }
-// Highest possible speaker and team sums, used to clamp offline totals
+// Highest possible speaker sum, used to clamp offline totals (teams use TEAM_MAX)
 function offlineSpeakerMax() {
   return NC * 20;
-}
-function offlineTeamMax() {
-  return TEAMCATS.reduce(function (sum, c) {
-    return sum + c.max;
-  }, 0);
 }
 // Offline counterpart to expectedCellCount(): one cell per active speech plus one per team
 function offlineExpectedCellCount() {
@@ -6212,7 +6214,7 @@ function buildOfflineJuryTable(container, only) {
         offlineScoreInput(
           id,
           "t" + t,
-          offlineTeamMax(),
+          TEAM_MAX,
           tabFor(1 + r, col),
           onNext,
         ),
@@ -6336,7 +6338,7 @@ function offlineTargets() {
           key: "t" + t,
           label: i18n("common.teamPointsOf", { team: tm }),
           team: t,
-          max: offlineTeamMax(),
+          max: TEAM_MAX,
         };
       }),
     );
@@ -6439,33 +6441,79 @@ var BLATT_GROUPS = [
   { key: "sacurt", critIdx: [3, 4], label: i18n("criterion.sacurt") },
 ];
 
-function blattHintText(v) {
+// Score field shared by Blatt (speaker criteria) and Teampunkte (team categories);
+// f: {label, max, kind, target, key, value(), id(part), totalId, total()}
+function sheetHintText(f, v) {
+  if (gradeInputMode(f.kind)) return gradeHintText(v);
   if (v === null) return "–";
-  var m = markOf(v);
+  var m = markOf(katOf(v, f.max));
   return m.name ? m.name + " - " + m.mark : "–";
 }
 
-function updateBlattScore(s, c) {
-  var v = sget(s, c);
-  var grade = gradeInputMode("speaker");
-  var valEl = document.getElementById("blatt-val-" + s + "-" + c);
-  var hintEl = document.getElementById("blatt-hint-" + s + "-" + c);
-  var minusEl = document.getElementById("blatt-minus-" + s + "-" + c);
-  var plusEl = document.getElementById("blatt-plus-" + s + "-" + c);
-  if (valEl)
-    valEl.value = v === null ? "" : grade ? gradeMarkFor(v, grade) : String(v);
-  if (hintEl) hintEl.textContent = grade ? gradeHintText(v) : blattHintText(v);
-  if (minusEl) minusEl.disabled = v === null || v <= 0;
-  if (plusEl) plusEl.disabled = v === null || v >= 20;
-  var totEl = document.getElementById("blattTot");
-  if (totEl) totEl.textContent = String(personPunkte(s));
+// Shows the stored value in a field's parts, {val, hint, minus, plus}
+function paintSheetScore(f, parts) {
+  var v = f.value();
+  var grade = gradeInputMode(f.kind);
+  if (parts.val)
+    parts.val.value =
+      v === null ? "" : grade ? gradeMarkFor(v, grade, f.max) : String(v);
+  if (parts.hint) parts.hint.textContent = sheetHintText(f, v);
+  if (parts.minus) parts.minus.disabled = v === null || v <= 0;
+  if (parts.plus) parts.plus.disabled = v === null || v >= f.max;
 }
 
-function nudgeSpeakerCriterion(s, c, d) {
-  var v = sget(s, c);
-  var base = v === null ? 0 : v;
-  write("s" + s, CRITERIA[c].key, Math.max(0, Math.min(20, base + d)));
-  updateBlattScore(s, c);
+// Looked up by id, since a render may have replaced the field in the meantime
+function updateSheetScore(f) {
+  var parts = {};
+  ["val", "hint", "minus", "plus"].forEach(function (part) {
+    parts[part] = document.getElementById(f.id(part));
+  });
+  paintSheetScore(f, parts);
+  var totEl = document.getElementById(f.totalId);
+  if (totEl) totEl.textContent = String(f.total());
+}
+
+function sheetNudgeButton(f, part, label, d) {
+  var b = el("button", "blattnudge", label);
+  b.type = "button";
+  b.tabIndex = -1;
+  b.id = f.id(part);
+  b.addEventListener("click", function () {
+    write(f.target, f.key, Math.max(0, Math.min(f.max, (f.value() || 0) + d)));
+    updateSheetScore(f);
+  });
+  return b;
+}
+
+function sheetScoreField(f, tabIdx, onEnter) {
+  var wrap = el("div", "blattscore");
+  wrap.appendChild(el("div", "blattlbl", f.label));
+
+  var inp = schnellNumberInput(
+    { extraClass: "blattinput", width: false, onEnter: onEnter },
+    gradeInputMode(f.kind),
+  );
+  inp.id = f.id("val");
+  inp.tabIndex = tabIdx;
+  inp.addEventListener("change", function () {
+    commitScoreField(inp, f.max, f.target, f.key, f.kind, function () {
+      updateSheetScore(f);
+    });
+  });
+  wrap.appendChild(inp);
+
+  var hintRow = el("div", "blatthintrow");
+  var minus = sheetNudgeButton(f, "minus", "−1", -1);
+  hintRow.appendChild(minus);
+  var hint = el("div", "blatthint");
+  hint.id = f.id("hint");
+  hintRow.appendChild(hint);
+  var plus = sheetNudgeButton(f, "plus", "+1", 1);
+  hintRow.appendChild(plus);
+  wrap.appendChild(hintRow);
+
+  paintSheetScore(f, { val: inp, hint: hint, minus: minus, plus: plus });
+  return wrap;
 }
 
 // True once every speaker criterion has a score, so Enter can jump to the next speech
@@ -6486,61 +6534,30 @@ function advanceToNextSpeech() {
 }
 
 function blattScoreField(s, c, tabIdx) {
-  var wrap = el("div", "blattscore");
-  wrap.appendChild(el("div", "blattlbl", CRITERIA[c].label));
-
-  var grade = gradeInputMode("speaker");
-  var onEnter = function (inp) {
-    if (allSpeakerScoresFilled(s)) advanceToNextSpeech();
-    else focusNextNumberInput(inp);
-  };
-  var fieldOpts = { extraClass: "blattinput", width: false, onEnter: onEnter };
-  var inp = grade
-    ? gradeTextInput(fieldOpts, grade)
-    : schnellNumberInput(fieldOpts);
-  inp.id = "blatt-val-" + s + "-" + c;
-  inp.tabIndex = tabIdx;
-  var v = sget(s, c);
-  if (v !== null) inp.value = grade ? gradeMarkFor(v, grade) : String(v);
-  inp.addEventListener("change", function () {
-    commitScoreField(inp, 20, "s" + s, CRITERIA[c].key, "speaker", function () {
-      updateBlattScore(s, c);
-    });
-  });
-  wrap.appendChild(inp);
-
-  var hintRow = el("div", "blatthintrow");
-  var minus = el("button", "blattnudge", "−1");
-  minus.type = "button";
-  minus.tabIndex = -1;
-  minus.id = "blatt-minus-" + s + "-" + c;
-  minus.addEventListener("click", function () {
-    nudgeSpeakerCriterion(s, c, -1);
-  });
-  hintRow.appendChild(minus);
-
-  var hint = el(
-    "div",
-    "blatthint",
-    grade ? gradeHintText(v) : blattHintText(v),
+  return sheetScoreField(
+    {
+      label: CRITERIA[c].label,
+      max: 20,
+      kind: "speaker",
+      target: "s" + s,
+      key: CRITERIA[c].key,
+      value: function () {
+        return sget(s, c);
+      },
+      id: function (part) {
+        return "blatt-" + part + "-" + s + "-" + c;
+      },
+      totalId: "blattTot",
+      total: function () {
+        return personPunkte(s);
+      },
+    },
+    tabIdx,
+    function (inp) {
+      if (allSpeakerScoresFilled(s)) advanceToNextSpeech();
+      else focusNextNumberInput(inp);
+    },
   );
-  hint.id = "blatt-hint-" + s + "-" + c;
-  hintRow.appendChild(hint);
-
-  var plus = el("button", "blattnudge", "+1");
-  plus.type = "button";
-  plus.tabIndex = -1;
-  plus.id = "blatt-plus-" + s + "-" + c;
-  plus.addEventListener("click", function () {
-    nudgeSpeakerCriterion(s, c, 1);
-  });
-  hintRow.appendChild(plus);
-  wrap.appendChild(hintRow);
-
-  minus.disabled = v === null || v <= 0;
-  plus.disabled = v === null || v >= 20;
-
-  return wrap;
 }
 
 // Text shortcuts replaced with symbols in notes
@@ -6999,7 +7016,7 @@ function buildPrintSheet(showOwn, showAvg) {
         return summary.includedFor(id, "s" + s);
       })
       .map(function (id) {
-        return summary.remoteTotal(id, s);
+        return personPunkteFor(id, s);
       })
       .filter(function (v) {
         return v !== null;
@@ -7049,103 +7066,28 @@ function buildPrintSheet(showOwn, showAvg) {
 }
 
 // Teampunkte: both teams' categories and notes on one screen
-function teamPointsHintText(v, max) {
-  if (v === null) return "–";
-  var m = markOf(katOf(v, max));
-  return m.name ? m.name + " - " + m.mark : "–";
-}
-
-function updateTeamPointsScore(t, catIdx) {
-  var cat = TEAMCATS[catIdx];
-  var v = tget(t, catIdx);
-  var grade = gradeInputMode("team");
-  var valEl = document.getElementById("teampoints-val-t" + t + "-c" + catIdx);
-  var hintEl = document.getElementById("teampoints-hint-t" + t + "-c" + catIdx);
-  var minusEl = document.getElementById(
-    "teampoints-minus-t" + t + "-c" + catIdx,
-  );
-  var plusEl = document.getElementById("teampoints-plus-t" + t + "-c" + catIdx);
-  if (valEl)
-    valEl.value =
-      v === null ? "" : grade ? gradeMarkFor(v, grade, cat.max) : String(v);
-  if (hintEl)
-    hintEl.textContent = grade
-      ? gradeHintText(v)
-      : teamPointsHintText(v, cat.max);
-  if (minusEl) minusEl.disabled = v === null || v <= 0;
-  if (plusEl) plusEl.disabled = v === null || v >= cat.max;
-  var totEl = document.getElementById("teampointsTot-t" + t);
-  if (totEl) totEl.textContent = String(teamPunkte(t));
-}
-
-function nudgeTeamCategory(t, catIdx, d) {
-  var cat = TEAMCATS[catIdx];
-  var v = tget(t, catIdx);
-  var base = v === null ? 0 : v;
-  write("t" + t, cat.key, Math.max(0, Math.min(cat.max, base + d)));
-  updateTeamPointsScore(t, catIdx);
-}
-
 function teamPointsScoreField(t, catIdx, tabIdx) {
   var cat = TEAMCATS[catIdx];
-  var wrap = el("div", "blattscore");
-  wrap.appendChild(
-    el(
-      "div",
-      "blattlbl",
-      cat.label + " " + i18n("common.max", { max: cat.max }),
-    ),
+  return sheetScoreField(
+    {
+      label: cat.label + " " + i18n("common.max", { max: cat.max }),
+      max: cat.max,
+      kind: "team",
+      target: "t" + t,
+      key: cat.key,
+      value: function () {
+        return tget(t, catIdx);
+      },
+      id: function (part) {
+        return "teampoints-" + part + "-t" + t + "-c" + catIdx;
+      },
+      totalId: "teampointsTot-t" + t,
+      total: function () {
+        return teamPunkte(t);
+      },
+    },
+    tabIdx,
   );
-
-  var grade = gradeInputMode("team");
-  var fieldOpts = { extraClass: "blattinput", width: false };
-  var inp = grade
-    ? gradeTextInput(fieldOpts, grade)
-    : schnellNumberInput(fieldOpts);
-  inp.id = "teampoints-val-t" + t + "-c" + catIdx;
-  inp.tabIndex = tabIdx;
-  var v = tget(t, catIdx);
-  if (v !== null)
-    inp.value = grade ? gradeMarkFor(v, grade, cat.max) : String(v);
-  inp.addEventListener("change", function () {
-    commitScoreField(inp, cat.max, "t" + t, cat.key, "team", function () {
-      updateTeamPointsScore(t, catIdx);
-    });
-  });
-  wrap.appendChild(inp);
-
-  var hintRow = el("div", "blatthintrow");
-  var minus = el("button", "blattnudge", "−1");
-  minus.type = "button";
-  minus.tabIndex = -1;
-  minus.id = "teampoints-minus-t" + t + "-c" + catIdx;
-  minus.addEventListener("click", function () {
-    nudgeTeamCategory(t, catIdx, -1);
-  });
-  hintRow.appendChild(minus);
-
-  var hint = el(
-    "div",
-    "blatthint",
-    grade ? gradeHintText(v) : teamPointsHintText(v, cat.max),
-  );
-  hint.id = "teampoints-hint-t" + t + "-c" + catIdx;
-  hintRow.appendChild(hint);
-
-  var plus = el("button", "blattnudge", "+1");
-  plus.type = "button";
-  plus.tabIndex = -1;
-  plus.id = "teampoints-plus-t" + t + "-c" + catIdx;
-  plus.addEventListener("click", function () {
-    nudgeTeamCategory(t, catIdx, 1);
-  });
-  hintRow.appendChild(plus);
-  wrap.appendChild(hintRow);
-
-  minus.disabled = v === null || v <= 0;
-  plus.disabled = v === null || v >= cat.max;
-
-  return wrap;
 }
 
 function teamPointsNotesField(t, cat, tabIdx) {
@@ -8299,7 +8241,7 @@ function recordRecentRoom(code, name, isChair) {
     ts: now,
     created: prev ? prev.created || prev.ts : now,
   });
-  LS.set("opd.recent", list.slice(0, 8));
+  LS.set("opd.recent", list);
 }
 // Called on every own score write, so the table's Punkte eingetragen stays current even if the tab is just closed
 function touchRecentRoom() {
@@ -8312,13 +8254,105 @@ function touchRecentRoom() {
   r.filled = Object.keys(mine).length;
   LS.set("opd.recent", list);
 }
-// Lobby table of recent rooms in the schnellgrid look; a click (or Enter) on a row rejoins that room
-function renderRecentRooms() {
-  var list = document.getElementById("lobbyRecentList");
+// Every room stored on this device, most recently opened first; rooms missing from opd.recent (it once kept only 8) have no date
+function storedRooms() {
+  var rooms = (LS.get("opd.recent", []) || []).slice();
+  var known = {};
+  rooms.forEach(function (r) {
+    known[r.code] = true;
+  });
+  try {
+    Object.keys(localStorage).forEach(function (k) {
+      var m = k.match(/^opd\.(\w+)\.([A-Z0-9]{4})$/);
+      if (!m || ROOM_LS_KINDS.indexOf(m[1]) === -1 || known[m[2]]) return;
+      known[m[2]] = true;
+      var sess = LS.get("opd.session." + m[2], null) || {};
+      rooms.push({
+        code: m[2],
+        name: sess.name || "-",
+        is_chair: sess.is_chair,
+        filled: Object.keys(LS.get("opd.scores." + m[2], {}) || {}).length,
+      });
+    });
+  } catch (e) {}
+  return rooms.sort(function (a, b) {
+    return (b.ts || 0) - (a.ts || 0);
+  });
+}
+// Whether a stored room holds changes the server never got, or was never created there
+function hasUnsentData(code) {
+  return (
+    !!(LS.get("opd.session." + code, null) || {}).pendingCreate ||
+    Object.keys(LS.get("opd.queue." + code, {}) || {}).length > 0 ||
+    ((LS.get("opd.room." + code, null) || {}).queue || []).length > 0
+  );
+}
+// Same period as ROOM_MAX_AGE_DAYS in server.py; rooms without a date count as old, ones with unsent data never do
+var ROOM_OLD_DAYS = 90;
+function isOldRoom(r) {
+  return (
+    (r.ts || 0) < Date.now() - ROOM_OLD_DAYS * 24 * 60 * 60 * 1000 &&
+    !hasUnsentData(r.code)
+  );
+}
+function confirmDeleteRooms(title, rooms) {
+  var unsent = rooms.filter(function (r) {
+    return hasUnsentData(r.code);
+  }).length;
+  openConfirmModal({
+    title: title,
+    text:
+      i18n("lobby.deleteText", { n: rooms.length }) +
+      (unsent ? " " + i18n("lobby.deleteUnsent", { n: unsent }) : ""),
+    confirmLabel: i18n("lobby.deleteConfirm"),
+    onConfirm: function () {
+      rooms.forEach(function (r) {
+        deleteStoredRoom(r.code);
+      });
+      renderRecentRooms();
+      renderLobbyTabs();
+    },
+  });
+}
+// Choice between old and all rooms, behind a small link so nothing is deleted by accident; each still asks for confirmation
+function openDeleteRoomsModal() {
+  var rooms = lobbyRooms();
+  var old = rooms.filter(isOldRoom);
+  openModal("deleteRoomsModal", function (box) {
+    function choice(label, title, chosen) {
+      var b = el("button", "btn ghost", label);
+      b.type = "button";
+      b.addEventListener("click", function () {
+        closeModal("deleteRoomsModal");
+        confirmDeleteRooms(title, chosen);
+      });
+      box.appendChild(b);
+    }
+    box.appendChild(el("h2", null, i18n("lobby.deleteRooms")));
+    if (old.length)
+      choice(
+        i18n("lobby.deleteOld"),
+        i18n("lobby.deleteOldTitle", { n: ROOM_OLD_DAYS }),
+        old,
+      );
+    choice(i18n("lobby.deleteAll"), i18n("lobby.deleteAllTitle"), rooms);
+    box.appendChild(modalCloseRow("deleteRoomsModal", i18n("common.cancel")));
+  });
+}
+document
+  .getElementById("lobbyDelete")
+  .addEventListener("click", openDeleteRoomsModal);
+// Stored rooms shown in the lobby; a room link's own room is left out, as it is being joined
+function lobbyRooms() {
   var here = urlCode();
-  var rooms = (LS.get("opd.recent", []) || []).filter(function (r) {
+  return storedRooms().filter(function (r) {
     return r.code !== here;
   });
+}
+// Lobby table of the stored rooms in the schnellgrid look; a click (or Enter) on a row rejoins that room
+function renderRecentRooms() {
+  var list = document.getElementById("lobbyRecentList");
+  var rooms = lobbyRooms();
   lobbyHasRecent = rooms.length > 0;
   list.innerHTML = "";
   if (!rooms.length) return;
@@ -8352,9 +8386,11 @@ function renderRecentRooms() {
       el(
         "td",
         null,
-        new Date(r.created || r.ts).toLocaleDateString(
-          i18n("common.dateLocale"),
-        ),
+        r.created || r.ts
+          ? new Date(r.created || r.ts).toLocaleDateString(
+              i18n("common.dateLocale"),
+            )
+          : "-",
       ),
     );
     tr.addEventListener("click", function () {
@@ -8367,6 +8403,24 @@ function renderRecentRooms() {
   });
   list.appendChild(table);
 }
+// Caps the desktop room list at the bottom of the entry card's last visible button, where it starts to scroll
+function fitRecentRooms() {
+  var card = document.querySelector(".lobbycard");
+  var bottom = 0;
+  [].forEach.call(card.querySelectorAll(".btn"), function (b) {
+    bottom = Math.max(bottom, b.getBoundingClientRect().bottom);
+  });
+  var height = bottom - card.getBoundingClientRect().top;
+  if (height > 0)
+    document
+      .getElementById("lobbyRecentList")
+      .style.setProperty("--lobby-stack", height + "px");
+}
+// Follows the card through font loading, resizing and fields being shown or hidden
+if (window.ResizeObserver)
+  new ResizeObserver(fitRecentRooms).observe(
+    document.querySelector(".lobbycard"),
+  );
 // Lobby tabs: Neuer Raum (entry card), Vorherige Räume, Opentab, Sprache; desktop always shows the entry card, so only the others switch there
 var lobbyTab = "new";
 var lobbyHasRecent = false;
@@ -8885,6 +8939,17 @@ function showLobby() {
     document.getElementById("nm").focus();
   }, 100);
 }
+// The server reuses codes of expired rooms, so data stored here under another judge id belongs to an earlier room
+function dropReusedRoom(s) {
+  var old = LS.get("opd.session." + s.code, null);
+  if (old && old.judge_id !== s.judge_id) deleteStoredRoom(s.code);
+}
+// Opens a room just created or joined on the server; link optionally ties it to an OpenTab debate
+function enterServerRoom(s, link) {
+  dropReusedRoom(s);
+  otLinkRoom(s.code, link);
+  startSession(s);
+}
 function startSession(s) {
   ME = {
     code: s.code,
@@ -8895,12 +8960,13 @@ function startSession(s) {
   };
   // Kept over a reload, or an offline room would never be promoted
   if (s.pendingCreate) ME.pendingCreate = true;
-  LS.set("opd.session." + s.code, ME);
+  var stored = LS.set("opd.session." + s.code, ME);
   LS.set("opd.lastname", s.name);
   // Restore the last open view after a reload
   view = LS.get("opd.view." + s.code, "namen") || "namen";
   dashboardView = LS.get("opd.dashboardView." + s.code, "namen") || "namen";
   loadLocal();
+  if (!stored) setSaveFailed(true);
   recordRecentRoom(s.code, s.name, s.is_chair);
   if (!remote[ME.judge_id]) remote[ME.judge_id] = {};
   Object.assign(remote[ME.judge_id], mine);
@@ -8948,13 +9014,8 @@ function promoteOfflineRoom() {
       var oldCode = ME.code;
       var oldJudgeId = ME.judge_id;
 
-      LS.del("opd.session." + oldCode);
-      LS.del("opd.scores." + oldCode);
-      LS.del("opd.queue." + oldCode);
-      LS.del("opd.room." + oldCode);
-      LS.del("opd.notes." + oldCode);
-      LS.del("opd.names." + oldCode);
-      LS.del("opd.opentab." + oldCode);
+      deleteStoredRoom(oldCode);
+      dropReusedRoom(s);
 
       remote[s.judge_id] = Object.assign({}, remote[oldJudgeId] || {}, mine);
       delete remote[oldJudgeId];
@@ -8968,17 +9029,12 @@ function promoteOfflineRoom() {
         name: s.name,
         is_chair: s.is_chair,
       };
-      LS.set("opd.session." + ME.code, ME);
-      saveLocal(); // Re-persists mine/queue under the new code
-      saveRoomState();
-      LS.set("opd.notes." + ME.code, notes);
-      LS.set("opd.names." + ME.code, speakerNames);
       // The judge map still points at the offline room's judge id
       Object.keys(otState.judgeMap).forEach(function (uuid) {
         if (otState.judgeMap[uuid] === oldJudgeId)
           otState.judgeMap[uuid] = ME.judge_id;
       });
-      LS.set("opd.opentab." + ME.code, otState);
+      setSaveFailed(!saveWholeRoom()); // Everything again under the new code
       recordRecentRoom(ME.code, ME.name, ME.is_chair);
 
       setHistoryUrl("replaceState", { room: ME.code }, "/r/" + ME.code);
@@ -9058,8 +9114,7 @@ function createRoom(name, btn, showErr, link) {
     .then(function (data) {
       if (!data) return;
       restore();
-      otLinkRoom(data.code, link);
-      startSession(data);
+      enterServerRoom(data, link);
     })
     .catch(function () {
       // fetch() rejected: no connectivity rather than a server error
@@ -9090,8 +9145,7 @@ function doJoin(code, link) {
       return r.json();
     })
     .then(function (data) {
-      otLinkRoom(data.code, link);
-      startSession(data);
+      enterServerRoom(data, link);
     })
     .catch(function (e) {
       lobbyErr(e.message || i18n("lobby.errJoin"));

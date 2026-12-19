@@ -143,6 +143,16 @@ var STRINGS_EN = {
   "lobby.recentCode": "Code",
   "lobby.recentJudges": "Adjudicators",
   "lobby.recentCreated": "Created",
+  "lobby.deleteRooms": "Delete rooms",
+  "lobby.deleteOld": "Delete old rooms",
+  "lobby.deleteOldTitle": "Delete rooms not opened here for {n} days?",
+  "lobby.deleteAll": "Delete all rooms",
+  "lobby.deleteAllTitle": "Delete all rooms from this device?",
+  "lobby.deleteText":
+    "Number of rooms: {n}. Your notes and the speakers' names are stored only on this device and can't be recovered. This doesn't delete the rooms on the server.",
+  "lobby.deleteUnsent":
+    "Rooms with entries that haven't reached the server yet: {n}. Those entries will be lost too.",
+  "lobby.deleteConfirm": "Delete",
   "lobby.reopen": "Reenter room {code}",
   "lobby.connecting": "Connecting …",
   "lobby.errName": "Please enter your name.",
@@ -172,6 +182,7 @@ var STRINGS_EN = {
   "status.pending": "{n} pending",
   "status.offlinePending": "offline - {n} saved",
   "status.offline": "offline",
+  "status.saveFailed": "Not saved on this device",
   "status.roomGone": "Room deleted",
   "status.rejected": "The server refused a change. It was undone.",
 
@@ -184,6 +195,11 @@ var STRINGS_EN = {
   "room.leaveTitle": "Leave room?",
   "room.leaveText":
     "Entered data remains saved. You can re-enter the room from the main menu.",
+  "room.leaveUnsavedText":
+    "Your latest entries couldn't be saved on this device. Notes and speakers' names will be lost when you leave.",
+  "room.saveFailedTitle": "Saving failed",
+  "room.saveFailedText":
+    "The browser can't save anything more on this device. New notes and speakers' names will be lost if you reload the page or leave the room. Copy them somewhere else first.",
   "room.copyLink": "Copy link",
   "room.copied": "Copied",
   "room.qrCode": "QR code",
