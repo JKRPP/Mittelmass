@@ -291,7 +291,7 @@ var STRINGS_EN = {
   // Chair tab and dashboard
   "chair.tabSpreads": "Spreads",
   "chair.tabResult": "Result",
-  "chair.toOpenTab": "Switch to OpenTab",
+  "chair.tabOpenTab": "OpenTab",
   "chair.sortBy": "Order by",
   "chair.sortOrder": "Order",
   "chair.dashboardShared": "Dashboard shared with wings",
@@ -391,6 +391,14 @@ var STRINGS_EN = {
   "export.ownOnly": "Only your points",
   "export.averageLocked":
     "You can export the average as soon as the chair unlocks the dashboard.",
+  "export.tabText": "Export as text",
+  "export.copy": "Copy text",
+  "export.mail": "Send by mail",
+  "export.mailSubject": "Mittelmaß raum {code}: Meine Notizen",
+  "export.mailPaste": "Please paste the copied text here.",
+  "export.mailHint":
+    "This copies the text and opens a mail to {address} in your mail app. Paste the text there and send the mail.",
+  "export.mailOpen": "Open mail",
   "print.title": "Notes - {name}",
   "print.myPoints": "My points",
   "print.averageAll": "Total Ø (entire jury)",
@@ -417,6 +425,8 @@ var STRINGS_EN = {
   "opentab.pickJudge": "— Select adjudicator —",
   "opentab.applyFreeNames":
     "Transfer names for non-aligned speeches from OpenTab",
+  "opentab.judgeThere": "On OpenTab",
+  "opentab.judgeHere": "In this room",
   "opentab.president": "{name} (Chair)",
   "opentab.submit": "Send ballot",
   "opentab.connecting": "Connecting…",

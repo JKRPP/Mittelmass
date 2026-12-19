@@ -205,7 +205,7 @@ var STRINGS_DE = {
     "Punktesummen für Jurierende verwalten, die die App nicht nutzen",
   "nav.export": "Export",
   "nav.exportTip":
-    "Notizen exportieren; Chair: Namen aus OpenTab übernehmen und Ballot an OpenTab übermitteln",
+    "Notizen als PDF oder Text exportieren; Chair: Namen aus OpenTab übernehmen und Ballot an OpenTab übermitteln",
   "nav.settings": "Einstellungen / Infos",
   "nav.overview": "Übersicht",
   "nav.tipWithShortcut": "{tip} (Alt+{n})",
@@ -297,7 +297,7 @@ var STRINGS_DE = {
   // Chair tab and dashboard
   "chair.tabSpreads": "Spreads",
   "chair.tabResult": "Ergebnis",
-  "chair.toOpenTab": "Zu OpenTab wechseln",
+  "chair.tabOpenTab": "OpenTab",
   "chair.sortBy": "Sortieren nach",
   "chair.sortOrder": "Reihenfolge",
   "chair.dashboardShared": "Dashboard für Wings freigegeben",
@@ -400,6 +400,14 @@ var STRINGS_DE = {
   "export.ownOnly": "Nur eigene Punkte",
   "export.averageLocked":
     "Der Durchschnitt kann exportiert werden, sobald der Chair das Dashboard freigibt.",
+  "export.tabText": "Als Text exportieren",
+  "export.copy": "Text kopieren",
+  "export.mail": "Per Mail senden",
+  "export.mailSubject": "Mittelmaß raum {code}: Meine Notizen",
+  "export.mailPaste": "Bitte den kopierten Text hier einfügen.",
+  "export.mailHint":
+    "Beim Öffnen wird der Text kopiert und dein Mailprogramm öffnet eine Mail an {address}. Füge den Text dort ein und sende die Mail ab.",
+  "export.mailOpen": "Mail öffnen",
   "print.title": "Notizen - {name}",
   "print.myPoints": "Meine Punkte",
   "print.averageAll": "Ø Gesamt (alle Jurierenden)",
@@ -426,6 +434,8 @@ var STRINGS_DE = {
   "opentab.pickJudge": "— Jurierende:n wählen —",
   "opentab.applyFreeNames":
     "Namen für fraktionsfreie Reden aus OpenTab übernehmen",
+  "opentab.judgeThere": "Auf OpenTab",
+  "opentab.judgeHere": "In diesem Raum",
   "opentab.president": "{name} (Vorsitz)",
   "opentab.submit": "Ballot absenden",
   "opentab.connecting": "Verbinde…",

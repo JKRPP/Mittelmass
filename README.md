@@ -59,8 +59,8 @@ gives each teams total.
 Speeches and team point categories are shown ordered by highest to lowest
 spread, or in speaking order via the **Sortieren nach** toggle. Tapping an individual speech or category shows its breakdown by
 judge and category. Also includes controls to make judges trainees or
-show / hide the spreads view. Submission to Opentab can be performed using
-this view.
+show / hide the spreads view. Submission to Opentab has its
+own tab in this view.
 
 - **Offline**: A chair-only tab to name offline judges (judges not using the
 software) and enter their complete scores. Only there while one exists. Shows
@@ -111,6 +111,9 @@ a button in the top chrome.
 - **Offline-Jurierende**: If a user has added offline judges (judges not using the software)
 via the chair or names view, they can add their complete scores in fields here. The cursor
 moves on by itself once a score is complete, arrow keys move freely, and empty fields are tinted.
+- **Export**: Judges can print their notes or save them as a PDF, or export all their points
+and notes as plain text. The text can be copied or sent to mittelmass@krapp.io: the app opens
+a mail in the judge's own mail app and copies the text, which is then pasted into the mail.
 - **Opentab**: If the debate being judged is part of a tournament, the user can paste their
 ballot url to automatically align and submit the ballot to opentab. Authentication tokens
 are requested through the server via the users private url, but only ever stored in the users
