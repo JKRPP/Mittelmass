@@ -200,6 +200,15 @@ with TestClient(server.app) as c:
     check("the previous chair loses their rights", r.status_code == 403)
     check("the new chair can hand it back", hand_over(w1, chair) == 200 and chairs() == [chair["judge_id"]])
 
+    # Number of free speeches
+    def free_count(n):
+        status = c.post(f"/api/rooms/{code}/free_speakers?count={n}&token={chair['token']}").status_code
+        return status, c.get(f"/api/rooms/{code}/snapshot?token={chair['token']}").json()["free_speakers"]
+
+    check("a room can have no free speeches", free_count(0) == (200, 0))
+    check("counts outside 0 to 10 are rejected", free_count(-1) == (422, 0) and free_count(11) == (422, 0))
+    check("free speeches can be added back", free_count(3) == (200, 3))
+
     # The worker has to sit at the root to control / and /r/CODE
     r = c.get("/sw.js")
     check(

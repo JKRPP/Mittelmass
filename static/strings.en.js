@@ -263,7 +263,7 @@ var STRINGS_EN = {
   "free.title": "Non-aligned speeches",
   "free.note":
     "Default value 3. Non-aligned speeches that are removed get hidden, points are not deleted.",
-  "free.errRange": "Please enter a number between 3 and {max}.",
+  "free.errRange": "Please enter a number between 0 and {max}.",
 
   // Judges: wing/trainee status and the jury table
   "jury.toWing": "Make Wing",

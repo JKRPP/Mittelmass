@@ -88,6 +88,10 @@ var SPEAKERS = (function () {
 })();
 // Active free-speaker slots, set by the chair (default 3)
 var freeSpeakerCount = 3;
+// A stored or received count, or the default if there is none; 0 is a valid count
+function freeCountOr3(n) {
+  return typeof n === "number" ? n : 3;
+}
 function isActiveSpeaker(s) {
   if (s < FREE_START || s >= FREE_START + MAX_FREE_SPEAKERS) return true;
   return s - FREE_START < freeSpeakerCount;
@@ -790,7 +794,7 @@ function loadLocal() {
   deductions = room.deductions || {};
   myExclusions = room.exclusions || {};
   remoteExclusions[ME.judge_id] = Object.assign({}, myExclusions);
-  freeSpeakerCount = room.freeSpeakers || 3;
+  freeSpeakerCount = freeCountOr3(room.freeSpeakers);
   roomQueue = room.queue || [];
   roomInFlight = null;
   roomAcked = [];
@@ -2072,7 +2076,7 @@ function resync() {
       });
       applyChairRole(s.me.is_chair);
       spreadOpen = !!s.spread_open;
-      freeSpeakerCount = s.free_speakers || 3;
+      freeSpeakerCount = freeCountOr3(s.free_speakers);
       syncServerClock(s.server_time);
       applyTimerState(s.timer || {});
       pending = pendingCount();
@@ -5440,7 +5444,7 @@ function buildFreeSpeakersBox(box) {
   var input = el("input", "modalinput");
   input.type = "number";
   input.inputMode = "numeric";
-  input.min = "3";
+  input.min = "0";
   input.max = String(MAX_FREE_SPEAKERS);
   input.step = "1";
   input.value = String(freeSpeakerCount);
@@ -5453,8 +5457,9 @@ function buildFreeSpeakersBox(box) {
   var saveBtn = el("button", "btn", i18n("common.save"));
   saveBtn.type = "button";
   saveBtn.addEventListener("click", function () {
-    var n = Math.round(Number(input.value));
-    if (!isFinite(n) || n < 3 || n > MAX_FREE_SPEAKERS) {
+    // Number("") is 0, so an empty field has to be caught separately
+    var n = input.value.trim() ? Math.round(Number(input.value)) : NaN;
+    if (!isFinite(n) || n < 0 || n > MAX_FREE_SPEAKERS) {
       err.textContent = i18n("free.errRange", { max: MAX_FREE_SPEAKERS });
       return;
     }

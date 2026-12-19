@@ -359,6 +359,25 @@ async def sync(w):
     await w.check("unsent count survives a snapshot", await chair.ev("freeSpeakerCount===6"))
     await chair.heal()
     await w.check("and is retried", await wing.until("freeSpeakerCount===6"))
+    await chair.wait(SYNCED)
+    await chair.ev(FREE_SPEAKERS, n="")
+    x = await chair.ev("[!!document.querySelector('#freeSpeakersModal .err').textContent,freeSpeakerCount]")
+    await w.check("an empty count is refused instead of read as 0", x == [True, 6], x)
+    await chair.ev("cs=4;" + FREE_SPEAKERS, n="0")
+    await w.check("no free speeches at all reaches the wing", await wing.until("freeSpeakerCount===0"))
+    await chair.wait(SYNCED)
+    await chair.resync()
+    x = await chair.ev("[freeSpeakerCount,cs,activeSpeakerCount()]")
+    await w.check("0 survives a snapshot and leaves the open free speech", x == [0, 3, 6], x)
+    x = await chair.ev("(freeSpeakerCount=3,loadLocal(),freeSpeakerCount)")
+    await w.check("and a reload", x == 0, x)
+    # Any exception while rendering fails the topic
+    await chair.ev("addOfflineJudge('Off');['namen','dashboard','schnell','blatt','teampoints','notes','offline','opentab','settings'].forEach(function(v){setDashboardView(v);render()})")
+    await chair.ev("['einzel','wertung','ballot'].forEach(function(t){setDashboardView('dashboard');dashSectionByView.dashboard=t;render()})")
+    await chair.size(400, 800, True)
+    await chair.ev("['namen','sheet','team','matrix','chair','offlinem'].forEach(function(v){showView(v);render()})")
+    await chair.ev("['spreads','result','ballot','jury','opentab'].forEach(function(t){showView('chair');dashSectionByView.chairm=t;render()})")
+    await w.check("every view renders without free speeches", True)
 
 
 @topic

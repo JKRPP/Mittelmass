@@ -203,7 +203,7 @@ offline_scores  (offline_id, target, points, updated_at, PRIMARY KEY (offline_id
 
 `target` is `s0`–`s15` for speakers and `t0`/`t1` for teams. `s0`–`s3` are the
 opening and supplementary speeches, `s4`–`s13` are reserved for free speakers, of
-which the room shows the first `free_speakers` (3 by default), and `s14`/`s15` are
+which the room shows the first `free_speakers` (0 to 10, 3 by default), and `s14`/`s15` are
 the closing speeches. `criterion` is a rubric key (`spr`, `zfrag`, …). Deductions and
 exclusions each have their own table; offline judges only have one sum per target.
 The server stores single scores only: averages, spreads and totals are calculated

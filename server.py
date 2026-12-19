@@ -948,7 +948,7 @@ async def set_spread_open(code: str, open: bool = Query(...), token: str = Query
 
 @app.post("/api/rooms/{code}/free_speakers")
 async def set_free_speakers(
-    code: str, count: int = Query(..., ge=3, le=10), token: str = Query(...)
+    code: str, count: int = Query(..., ge=0, le=10), token: str = Query(...)
 ):
     code = code.upper()
     con = db()

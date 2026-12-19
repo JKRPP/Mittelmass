@@ -272,7 +272,7 @@ var STRINGS_DE = {
   "free.title": "Fraktionsfreie Reden",
   "free.note":
     "Standardwert 3. Entfernte FFRs werden versteckt, Punktzahlen bleiben erhalten.",
-  "free.errRange": "Bitte eine Zahl zwischen 3 und {max} eingeben.",
+  "free.errRange": "Bitte eine Zahl zwischen 0 und {max} eingeben.",
 
   // Judges: wing/trainee status and the jury table
   "jury.toWing": "Zu Wing",
