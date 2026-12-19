@@ -259,9 +259,15 @@ the `opd_data` volume, so it survives container recreation.
 Tests:
 
 ```bash
-pip install httpx
-python3 test_sync.py
+pip install -r requirements.txt
+python3 test_sync.py    # server
+python3 test_ui.py      # app in a headless Edge or Chrome
 ```
+
+`test_ui.py` finds an installed Edge or Chrome by itself (or set `BROWSER` to its
+path) and uses temporary databases. `python3 test_ui.py lobby timer` runs only the
+topics with these words in their name. Both scripts also run on GitHub for every
+push and pull request (`.github/workflows/tests.yml`).
 
 ### Serving the app over HTTPS
 

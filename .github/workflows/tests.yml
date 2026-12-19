@@ -1,0 +1,44 @@
+name: Tests
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install requirements
+        run: pip install -r requirements.txt
+
+      - name: Check app.js syntax
+        run: node --check static/app.js
+
+      - name: Server tests
+        run: python test_sync.py
+
+      - name: Browser tests
+        # Also after failed server tests, so one run shows everything
+        if: ${{ !cancelled() }}
+        run: python test_ui.py
+
+      - name: Upload screenshots of failed browser tests
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-ui-failures
+          path: test-ui-failures/
+          if-no-files-found: ignore

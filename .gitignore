@@ -32,3 +32,7 @@ store_icon.png
 # Handdrawn SVG references, excluded to keep the repo small
 
 handdrawn/
+
+# Screenshots of failed browser tests
+
+test-ui-failures/
