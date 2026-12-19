@@ -127,6 +127,8 @@ var STRINGS_EN = {
   "lobby.tabNew": "New room",
   "lobby.tabRecent": "Previous rooms",
   "lobby.tabOpentab": "Opentab",
+  // Named in the other language, for those who can't read this one
+  "lobby.tabLanguage": "Sprache",
   "lobby.joiningRoom": "You are entering room {code}.",
   "lobby.yourName": "Your name",
   "lobby.roomCode": "Room code",

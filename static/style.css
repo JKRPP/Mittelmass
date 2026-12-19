@@ -788,19 +788,15 @@ hr.sep {
   margin-top: 14px;
   min-width: 0;
 }
-/* Folder tabs over the lobby panes; without tabs (a room link, no recent rooms) only the heading is left */
+/* Folder tabs over the lobby panes */
 .lobbyhead {
   margin: 0;
 }
-#v-lobby:not(.hastabs) .lobbytabs {
-  border-image: none;
-}
-#v-lobby:not(.hastabs) .lobbytabs > button,
 .ltwide {
   display: none;
 }
 @media (max-width: 1023.98px) {
-  #v-lobby.hastabs .lobbyhead,
+  #v-lobby .lobbyhead,
   #v-lobby:not(.lt-new) .lobbycard {
     display: none;
   }
@@ -848,11 +844,7 @@ hr.sep {
   #app.lobby-mode .lobbyhero {
     align-self: stretch;
   }
-  /* The shared block is card-wide alone, full width once a pane is beside the card */
   #app.lobby-mode .lobbymain {
-    width: 420px;
-  }
-  #app.lobby-mode #v-lobby.hastabs .lobbymain {
     width: 100%;
   }
   /* One rule across both columns: heading over the 420px card, tabs over the right column (32px gap less the tabs' 3px) */
@@ -860,8 +852,6 @@ hr.sep {
     border-image: none;
     padding: 0;
     margin-bottom: 18px;
-  }
-  #app.lobby-mode .hastabs .lobbytabs {
     border-bottom: 1px solid var(--line);
   }
   #app.lobby-mode .lobbyhead {
@@ -2535,6 +2525,53 @@ tr.deducted td.l {
 #v-offlinem .dashtabs > button {
   font-size: 12px;
   padding: 5px 10px;
+}
+/* The lobby's four tabs on phones */
+@media (max-width: 400px) {
+  #v-lobby .dashtabs > button {
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+}
+@media (max-width: 380px) {
+  #v-lobby .dashtabs > button {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+}
+@media (max-width: 350px) {
+  #v-lobby .dashtabs > button {
+    font-size: 11px;
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+}
+#lobbyLang {
+  padding-top: 8px;
+}
+#lobbyLang .settingsicon {
+  padding: 10px;
+  border: 1px solid transparent;
+}
+#lobbyLang .settingsicon[aria-pressed="true"] {
+  border-color: var(--line);
+}
+#lobbyLang .settingsicon[aria-pressed="true"] .settingscaption {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* Same icon size as the desktop settings */
+@media (min-width: 1024px) {
+  #lobbyLang {
+    grid-auto-columns: 150px;
+  }
+  #lobbyLang .settingsicon .tabicon {
+    width: 84px;
+    height: 84px;
+  }
+  #lobbyLang .settingscaption {
+    font-size: 13px;
+  }
 }
 /* The chair's five tabs on very narrow phones */
 @media (max-width: 350px) {

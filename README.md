@@ -198,7 +198,9 @@ them up with `i18n(key, params)`, which fills `{placeholders}`; static texts in
 `data-i18n-aria-label`. The Impressum page is not part of this.
 
 `static/strings.en.js` holds the English texts under the same keys; a missing key
-falls back to German. The language is a per-device setting (default German), and
+falls back to German. The language is a per-device setting (default German),
+chosen in the home screen's language tab (named in the other language, so
+**Language** while the app is in German) or a room's settings, and
 switching it reloads the page.
 
 ## Running the app

@@ -123,15 +123,16 @@
           </svg>
         </div>
         <div class="lobbymain">
-        <!-- Mobile shows one pane per tab; desktop has the heading over the entry card and the last two tabs over the right column -->
+        <!-- Mobile shows one pane per tab; desktop has the heading over the entry card and the other tabs over the right column -->
         <div class="dashtabs lobbytabs" id="lobbyTabs">
           <h2 class="lobbyhead" data-i18n="lobby.join"></h2>
-          <button type="button" id="ltNew" data-lt="new" aria-pressed="true" data-i18n="lobby.tabNew"></button>
+          <button type="button" id="ltNew" data-lt="new" aria-pressed="true"></button>
           <button type="button" id="ltRecent" data-lt="recent" aria-pressed="false">
             <span class="ltnarrow" data-i18n="lobby.tabRecent"></span>
             <span class="ltwide" data-i18n="lobby.recentHeading"></span>
           </button>
           <button type="button" id="ltOpentab" data-lt="ot" aria-pressed="false" data-i18n="lobby.tabOpentab"></button>
+          <button type="button" id="ltLang" data-lt="lang" aria-pressed="false" data-i18n="lobby.tabLanguage"></button>
         </div>
         <div class="lobbyrow">
         <div class="card lobbycard">
@@ -197,6 +198,8 @@
             <button type="button" class="juryab hide" id="otCancelLink" data-i18n="common.cancel"></button>
           </div>
         </div>
+        <!-- Filled with the language icons by app.js -->
+        <div id="lobbyLang" class="lobbyrecent settingsgrid hide"></div>
         </div>
         </div>
         <!-- Legal links centred at the bottom of the screen (pushed down by the lobby's full-height column) -->

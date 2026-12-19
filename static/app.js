@@ -2205,6 +2205,10 @@ function setLanguage(lang) {
         LS.set("opd.names." + ME.code, speakerNames);
         LS.set("opd.notes." + ME.code, notes);
         LS.set("opd.opentab." + ME.code, otState);
+      } else {
+        // A name already typed in the lobby survives the reload
+        var typedName = document.getElementById("nm").value.trim();
+        if (typedName) LS.set("opd.lastname", typedName);
       }
       LS.set("opd.lang", lang);
       location.reload();
@@ -5005,13 +5009,17 @@ function themeSettingIcon(after) {
     },
   );
 }
+// Shared by the settings icon and the lobby's language tab
+function languageChoices() {
+  return [
+    { label: i18n("settings.languageDe"), value: "de", icon: "set-lang-de" },
+    { label: i18n("settings.languageEn"), value: "en", icon: "set-lang-en" },
+  ];
+}
 function languageSettingIcon() {
   return settingsCycleIcon(
     i18n("settings.language"),
-    [
-      { label: i18n("settings.languageDe"), value: "de", icon: "set-lang-de" },
-      { label: i18n("settings.languageEn"), value: "en", icon: "set-lang-en" },
-    ],
+    languageChoices(),
     LANG,
     setLanguage,
   );
@@ -8169,7 +8177,7 @@ function renderRecentRooms() {
   });
   list.appendChild(table);
 }
-// Lobby tabs: Neuer Raum (entry card), Vorherige Räume, Opentab; desktop always shows the entry card, so only the last two switch there
+// Lobby tabs: Neuer Raum (entry card), Vorherige Räume, Opentab, Sprache; desktop always shows the entry card, so only the others switch there
 var lobbyTab = "new";
 var lobbyHasRecent = false;
 // OpenTab debate the code field is being filled in for, set by "Code eingeben" on a wing's ballot
@@ -8192,10 +8200,11 @@ function renderLobbyTabs() {
   if (pane === "ot" && !hasOt) pane = "new";
   if (pane === "recent" && !lobbyHasRecent) pane = "new";
   if (pane === "new" && !isMobileViewport())
-    pane = lobbyHasRecent ? "recent" : hasOt ? "ot" : "new";
-  var lobby = document.getElementById("v-lobby");
-  lobby.classList.toggle("hastabs", hasOt || lobbyHasRecent);
-  lobby.classList.toggle("lt-new", pane === "new");
+    pane = lobbyHasRecent ? "recent" : hasOt ? "ot" : "lang";
+  document.getElementById("v-lobby").classList.toggle("lt-new", pane === "new");
+  document.getElementById("ltNew").textContent = urlCode()
+    ? i18n("lobby.join")
+    : i18n("lobby.tabNew");
   [].forEach.call(
     document.querySelectorAll("#lobbyTabs button[data-lt]"),
     function (b) {
@@ -8210,6 +8219,9 @@ function renderLobbyTabs() {
   document
     .getElementById("lobbyOpentab")
     .classList.toggle("hide", pane !== "ot");
+  document
+    .getElementById("lobbyLang")
+    .classList.toggle("hide", pane !== "lang");
   if (pane === "ot") {
     renderLobbyOpentab();
     otRefreshOpenTournaments();
@@ -8218,8 +8230,18 @@ function renderLobbyTabs() {
 document.getElementById("lobbyTabs").addEventListener("click", function (e) {
   var b = e.target.closest("button[data-lt]");
   if (!b) return;
-  LS.set("opd.lobbyTab", b.dataset.lt);
+  // Not remembered for Sprache, so the reload after a switch returns to the tab before it
+  if (b.dataset.lt !== "lang") LS.set("opd.lobbyTab", b.dataset.lt);
   setLobbyTab(b.dataset.lt);
+});
+languageChoices().forEach(function (c) {
+  var btn = settingsIconButton(c.icon, c.label, function () {
+    if (c.value !== LANG) setLanguage(c.value);
+  });
+  btn.tabIndex = 0; // The settings skip their icons, but this is the pane's only control
+  btn.lang = c.value;
+  btn.setAttribute("aria-pressed", String(c.value === LANG));
+  document.getElementById("lobbyLang").appendChild(btn);
 });
 
 // Lobby OpenTab pane: every tournament registered on this device with the judge's ballots

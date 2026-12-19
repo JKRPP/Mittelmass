@@ -128,6 +128,8 @@ var STRINGS_DE = {
   "lobby.tabNew": "Neuer Raum",
   "lobby.tabRecent": "Vorherige Räume",
   "lobby.tabOpentab": "Opentab",
+  // Named in the other language, for those who can't read this one
+  "lobby.tabLanguage": "Language",
   "lobby.joiningRoom": "Du trittst Raum {code} bei.",
   "lobby.yourName": "Dein Name",
   "lobby.roomCode": "Raumcode",
