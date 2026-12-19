@@ -1660,11 +1660,15 @@ function openInfoModal(title, text) {
     box.appendChild(actions);
   });
 }
-// Abbrechen/confirm modal replacing confirm(); opts: {title, text, confirmLabel, cancelLabel, onConfirm}
+// Abbrechen/confirm modal replacing confirm(); opts: {title, text, content, confirmLabel, cancelLabel, onConfirm}; content is an element that widens the modal
 function openConfirmModal(opts) {
   openModal("confirmModal", function (box) {
     if (opts.title) box.appendChild(el("h2", null, opts.title));
     box.appendChild(el("p", "note", opts.text));
+    if (opts.content) {
+      box.classList.add("wide");
+      box.appendChild(opts.content);
+    }
     var actions = el("div", "modalactions");
     var cancelBtn = el(
       "button",
@@ -7747,6 +7751,101 @@ function otBuildSubmission(ballot, slotMap) {
     president: ballot.president ? ballot.president.uuid : null,
   };
 }
+// The ballot's adjudicators, including a president OpenTab doesn't list among them
+function otAdjudicators(ballot) {
+  var adjs = ballot.adjudicators.slice();
+  if (
+    ballot.president &&
+    !adjs.some(function (a) {
+      return a.uuid === ballot.president.uuid;
+    })
+  )
+    adjs.push(ballot.president);
+  return adjs;
+}
+function otAdjudicatorLabel(ballot, adj) {
+  return ballot.president && ballot.president.uuid === adj.uuid
+    ? i18n("opentab.president", { name: adj.name })
+    : adj.name;
+}
+// OpenTab name of the speaker a payload speech is sent for
+function otSpeakerName(ballot, speech, uuid) {
+  var people = speech.speaker ? [speech.speaker] : [];
+  [ballot.government, ballot.opposition].forEach(function (team) {
+    if (team) people = people.concat(team.members);
+  });
+  var found = people.filter(function (p) {
+    return p.uuid === uuid;
+  })[0];
+  return found ? found.name : i18n("opentab.noSpeaker");
+}
+// Preview of a payload under OpenTab's names: one column per adjudicator plus the average; read from the payload, so it shows what is sent
+function otPreviewTable(payload, ballot, slotMap) {
+  var columns = otAdjudicators(ballot).map(function (adj) {
+    return { uuid: adj.uuid, label: otAdjudicatorLabel(ballot, adj) };
+  });
+  // Still mapped although OpenTab has since taken them off the ballot
+  Object.keys(otState.judgeMap).forEach(function (uuid) {
+    var listed = columns.some(function (c) {
+      return c.uuid === uuid;
+    });
+    if (!listed)
+      columns.push({ uuid: uuid, label: roomJudgeName(otState.judgeMap[uuid]) });
+  });
+  var table = el("table", "schnelltable schnellgrid otpreview");
+  var head = el("tr");
+  head.appendChild(el("th", "l", i18n("common.speech")));
+  columns.forEach(function (c) {
+    head.appendChild(el("th", null, c.label));
+  });
+  head.appendChild(el("th", "schnellsum schnellgstart", i18n("common.avg")));
+  table.appendChild(head);
+
+  function addRow(label, name, team, scores) {
+    var tr = el("tr");
+    var first = el("td", "l " + teamClass(team), label);
+    first.appendChild(el("span", "matrixname", name));
+    tr.appendChild(first);
+    var vals = [];
+    columns.forEach(function (c) {
+      var score = scores[c.uuid];
+      if (score) vals.push(score.total);
+      tr.appendChild(el("td", null, score ? String(score.total) : "-"));
+    });
+    var avg = avgRound(vals);
+    tr.appendChild(
+      el(
+        "td",
+        "tot schnellsum schnellgstart",
+        avg === null ? "-" : avg.toFixed(2),
+      ),
+    );
+    table.appendChild(tr);
+  }
+  Object.keys(slotMap).forEach(function (s) {
+    var sent = payload.speeches[ballot.speeches.indexOf(slotMap[s])];
+    addRow(
+      SPEAKERS[s].label,
+      otSpeakerName(ballot, slotMap[s], sent.speaker),
+      SPEAKERS[s].team,
+      sent.scores,
+    );
+  });
+  [
+    [payload.government, ballot.government],
+    [payload.opposition, ballot.opposition],
+  ].forEach(function (x, t) {
+    addRow(
+      i18n("common.teamPointsOf", { team: TEAMS[t] }),
+      x[1] ? x[1].name : "?",
+      t,
+      x[0].scores,
+    );
+  });
+  var scroll = el("div", "otpreviewscroll");
+  scroll.appendChild(table);
+  return scroll;
+}
 function otStatusMsg(root, text, isError) {
   var s = root.querySelector(".otstatus");
   if (!s) return;
@@ -7934,13 +8033,14 @@ function otDoSubmit(root) {
   var slotMap = otBuildSlotMap(otState.ballot);
   var payload = otBuildSubmission(otState.ballot, slotMap);
   var missing = otMissingScores(payload, otState.ballot, slotMap);
-  if (!missing) {
-    otSendBallot(root, saved, payload);
-    return;
-  }
   openConfirmModal({
-    title: i18n("opentab.missingTitle"),
-    text: i18n("opentab.missingText", { missing: missing }),
+    title: missing
+      ? i18n("opentab.missingTitle")
+      : i18n("opentab.previewTitle"),
+    text: missing
+      ? i18n("opentab.missingText", { missing: missing })
+      : i18n("opentab.previewText"),
+    content: otPreviewTable(payload, otState.ballot, slotMap),
     confirmLabel: i18n("opentab.submit"),
     onConfirm: function () {
       otSendBallot(root, saved, payload);
@@ -8214,21 +8314,9 @@ function renderOpenTab(rootId) {
       return OFFLINE_ID_PREFIX + id;
     }),
   );
-  var adjRows = ballot.adjudicators.slice();
-  if (
-    ballot.president &&
-    !adjRows.some(function (a) {
-      return a.uuid === ballot.president.uuid;
-    })
-  ) {
-    adjRows.push(ballot.president);
-  }
-  adjRows.forEach(function (adj) {
+  otAdjudicators(ballot).forEach(function (adj) {
     var row = el("tr");
-    var label =
-      ballot.president && ballot.president.uuid === adj.uuid
-        ? i18n("opentab.president", { name: adj.name })
-        : adj.name;
+    var label = otAdjudicatorLabel(ballot, adj);
     row.appendChild(el("td", "l", label));
     var select = document.createElement("select");
     select.setAttribute("aria-label", label);

@@ -617,6 +617,20 @@ async def opentab(w):
     speech = {"a": {"type": "Aggregate", "total": 50}, "w": {"type": "Aggregate", "total": 55}}
     good = x["speeches"] == [speech, speech] and len(x["opp"]) == 2 and x["missing"] == ""
     await w.check("complete ballot: every score, no warning", good, x)
+    await chair.ev("otState.teamSpeakerUuid={0:'m'};window.__sent=0;otSubmit=function(){__sent++;return Promise.resolve({submission_id:1})};0")
+    submit = "otDoSubmit(document.getElementById('v-opentab'));0"
+    cells = "[].map.call(document.querySelectorAll('#confirmModal tr'),function(r){return [].map.call(r.cells,function(c){return (c.querySelector('.matrixname')||c).textContent})})"
+    await chair.ev(submit)
+    x = await chair.ev(cells)
+    good = x[0][1:3] == ["A", "W"] and x[1:] == [
+        ["M", "50", "55", "52.50"],
+        [await chair.ev("i18n('opentab.noSpeaker')"), "50", "55", "52.50"],
+        ["G", "42", "35", "38.50"],
+        ["O", "42", "35", "38.50"],
+    ]
+    await w.check("a complete ballot is previewed under OpenTab's names", good, x)
+    await chair.ev("document.querySelector('#confirmModal .btn.ghost').click()")
+    await w.check("cancelling the preview sends nothing", await chair.ev("__sent===0 && !document.getElementById('confirmModal')"))
     await wing.ev("setExclusion('s0',true)")
     await chair.wait("(remoteExclusions[$id]||{}).s0", id=wing_id)
     await chair.ev("write('t1','zrufe',null)")
@@ -635,9 +649,11 @@ async def opentab(w):
     await chair.ev(tab + "[0].click()", key="opentab.submit")
     await w.check("tabs still switch", await chair.ev("!!document.querySelector('#v-opentab .otjudgetable')"))
     await chair.ev(
-        "window.__sent=0;otSubmit=function(){__sent++;return Promise.resolve({submission_id:1})};otDoSubmit(document.getElementById('v-opentab'));0"
+        submit
     )
     await w.check("asks before sending an incomplete ballot", await chair.ev("__sent===0 && !!document.getElementById('confirmModal')"))
+    x = await chair.ev(cells)
+    await w.check("left out scores show as - and don't count", x[1] == ["M", "50", "-", "50.00"], x)
     await chair.ev(CONFIRM)
     await w.check("sends it once confirmed", await chair.until("__sent===1 && " + INFO))
     await chair.ev("closeModal('infoModal');document.querySelector('#v-opentab select').focus();otDoDisconnect(document.getElementById('v-opentab'));0")

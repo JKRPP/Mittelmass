@@ -485,14 +485,15 @@ var STRINGS_EN = {
   "opentab.noSpeaker": "— not assigned —",
   "opentab.pickSpeaker": "— select —",
   "opentab.pickJudge": "— Select adjudicator —",
-  "opentab.applyFreeNames":
-    "Transfer names for non-aligned speeches from OpenTab",
+  "opentab.applyFreeNames": "Transfer names from OpenTab",
   "opentab.judgeThere": "On OpenTab",
   "opentab.judgeHere": "In this room",
   "opentab.president": "{name} (Chair)",
   "opentab.submit": "Send ballot",
   "opentab.connecting": "Connecting…",
   "opentab.refreshing": "Refreshing…",
+  "opentab.previewTitle": "Check ballot",
+  "opentab.previewText": "These scores will be sent to OpenTab.",
   "opentab.missingTitle": "Scores missing",
   "opentab.missingText":
     "These scores are incomplete or not counted and will not be sent: {missing}. Send anyway?",

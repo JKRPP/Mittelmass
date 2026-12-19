@@ -131,7 +131,7 @@ and notes as plain text. The text can be copied or sent to mittelmass@krapp.io: 
 a mail in the judge's own mail app and copies the text, which is then pasted into the mail.
 - **Opentab** (chairs only, in the Export tab): If the debate being judged is part of a tournament,
 the chair can paste their ballot url to connect the room to Opentab, match the judges and submit the
-ballot directly. Authentication tokens are requested through the server via the chair's private url,
+ballot directly, after confirming a table of the scores exactly as they will be sent. Authentication tokens are requested through the server via the chair's private url,
 but only ever stored in the browser's `localStorage`. Free speakers' names are taken over from Opentab
 with **Namen für fraktionsfreie Reden aus OpenTab übernehmen**; the speakers of team speeches are picked from dropdowns.
 

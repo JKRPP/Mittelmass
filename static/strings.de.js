@@ -498,14 +498,15 @@ var STRINGS_DE = {
   "opentab.noSpeaker": "— keine Zuordnung —",
   "opentab.pickSpeaker": "— auswählen —",
   "opentab.pickJudge": "— Jurierende:n wählen —",
-  "opentab.applyFreeNames":
-    "Namen für fraktionsfreie Reden aus OpenTab übernehmen",
+  "opentab.applyFreeNames": "Namen aus OpenTab übernehmen",
   "opentab.judgeThere": "Auf OpenTab",
   "opentab.judgeHere": "In diesem Raum",
   "opentab.president": "{name} (Vorsitz)",
   "opentab.submit": "Ballot absenden",
   "opentab.connecting": "Verbinde…",
   "opentab.refreshing": "Aktualisiere…",
+  "opentab.previewTitle": "Ballot prüfen",
+  "opentab.previewText": "Diese Wertungen werden an OpenTab übermittelt.",
   "opentab.missingTitle": "Wertungen fehlen",
   "opentab.missingText":
     "Diese Wertungen sind unvollständig oder zählen nicht und werden nicht übermittelt: {missing}. Trotzdem absenden?",

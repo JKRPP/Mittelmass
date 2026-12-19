@@ -3192,6 +3192,35 @@ body.blattresizing .blattcol {
   height: 40px;
   font-size: 13px;
 }
+/* Ballot preview before sending; scrolls sideways when many judges don't fit */
+.otpreviewscroll {
+  margin-top: 12px;
+  overflow-x: auto;
+}
+.otpreview th {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.otpreview td:not(.l) {
+  padding: 5px 8px;
+}
+.otpreview td.l {
+  white-space: normal;
+}
+/* Phones: more room for the judges' columns */
+@media (max-width: 600px) {
+  .modalbox.wide {
+    max-width: calc(100% + 28px);
+    margin: 0 -14px;
+    padding: 18px 12px;
+  }
+  .otpreview th,
+  .otpreview td:not(.l),
+  .otpreview td.l {
+    padding: 5px 4px;
+    font-size: 12px;
+  }
+}
 .otgrid td.l {
   white-space: normal;
 }
@@ -3449,6 +3478,9 @@ select {
   max-width: 100%;
   max-height: 85vh;
   overflow-y: auto;
+}
+.modalbox.wide {
+  width: 760px;
 }
 .modalbox h2 {
   margin: 0 0 8px;
