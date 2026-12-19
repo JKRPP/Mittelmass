@@ -850,7 +850,7 @@ async def lobby(w):
     x = await p.ev(
         "[Object.keys(localStorage).filter(function(k){return /\\.[A-Z0-9]{4}$/.test(k)}),LS.get('opd.opentab.tokens'),!!LS.get('opd.client_id'),document.getElementById('ltRecent').classList.contains('hide')]"
     )
-    await w.check("all rooms go, settings and OpenTab logins stay", x == [[], {"T": "token"}, True, True], x)
+    await w.check("all rooms go, settings, OpenTab logins and the way to a backup stay", x == [[], {"T": "token"}, True, False], x)
 
     code = await p.create_room("Kim")
     judge = await p.ev("ME.judge_id")
@@ -868,6 +868,92 @@ async def lobby(w):
         await p.wait("ME && online")
         x = await p.ev("[ME.judge_id===$j,getNote(0,'spr'),mine['s0|spr']||null]", j=judge)
         await w.check(label, x == expected, x)
+
+
+@topic
+async def backup(w):
+    p = await w.page()
+    code = await p.create_room("Kim")
+    await p.ev("write('s0','spr',9);write('s0','auf',8);setNote(0,'spr','my note');setName(0,'Ada')")
+    await p.wait(SYNCED + " && LS.get('opd.notes.'+ME.code) && LS.get('opd.names.'+ME.code)")
+    client = await p.ev("CLIENT_ID")
+    await p.open("/", LOBBY)
+    modal = "document.getElementById('lobbyBackup').click();"
+    options = "document.querySelectorAll('#backupModal > .modalbox > .btn')"
+    await p.ev("window.__files=[];URL.createObjectURL=function(b){__files.push(b);return 'blob:x'};HTMLAnchorElement.prototype.click=function(){__files.push(this.download)};0")
+    await p.ev(modal + options + "[0].click()")
+    name = await p.ev("__files[1]")
+    text = await p.ev("__files[0].text()")
+    saved = json.loads(text)
+    good = re.fullmatch(r"mittelmass-raeume-\d{4}-\d\d-\d\d\.json", name) and [r["code"] for r in saved["rooms"]] == [code]
+    await w.check("the backup is downloaded with every room", good, name)
+
+    # Changes after the backup, then everything on the device is lost
+    await p.open("/r/" + code, ROOM)
+    await p.ev("write('s0','spr',12);write('s0','auf',null);write('s0','urt',7)")
+    await p.wait(SYNCED)
+    await p.open("/", LOBBY)
+    await p.ev("localStorage.clear()")
+    await p.open("/", LOBBY)
+    await p.ev("document.getElementById('ltRecent').click()")
+    x = await p.ev("[document.getElementById('lobbyRecentList').textContent===i18n('lobby.recentEmpty'),document.getElementById('lobbyBackup').offsetWidth>0,document.getElementById('lobbyDelete').offsetWidth>0]")
+    await w.check("without rooms the tab still offers the backup", x == [True, True, False], x)
+    x = await p.ev(modal + options + ".length")
+    await w.check("but only to restore one", x == 1, x)
+    restore = (
+        "(function(){var d=new DataTransfer();d.items.add(new File([$text],'b.json'));document.getElementById('backupModal')||openBackupModal();"
+        "var i=document.querySelector('#backupModal input');i.files=d.files;i.dispatchEvent(new Event('change'))})()"
+    )
+    done = INFO + ".indexOf(i18n('lobby.restore'))===0"
+    store = "JSON.stringify(Object.keys(localStorage).sort().map(function(k){return [k,localStorage.getItem(k)]}))"
+    before = await p.ev(store)
+    for label, bad in (("a file that isn't JSON", "nope"), ("another app's file", '{"rooms":[]}')):
+        await p.ev(restore, text=bad)
+        x = await p.until(INFO + ".indexOf(i18n('lobby.restoreInvalid'))!==-1") and await p.ev(store) == before
+        await w.check(label + " is refused and changes nothing", x)
+        await p.ev("closeModal('infoModal')")
+    damaged = dict(saved, rooms=saved["rooms"] + [{"code": "../x", "data": {}}, {"code": "ABCD", "data": {"session": {"code": "ABCD"}}}])
+    await p.ev(restore, text=json.dumps(damaged))
+    await p.wait(done)
+    x = [await p.ev(INFO), await p.ev("storedRooms().map(function(r){return r.code+r.name})")]
+    await w.check("rooms come back, damaged entries are skipped and counted", ": 1." in x[0] and ": 2." in x[0] and x[1] == [code + "Kim"], x)
+    await w.check("the device is the same judge again", await p.ev("CLIENT_ID===$c && LS.get('opd.client_id')===$c", c=client))
+
+    await p.ev("closeModal('infoModal');document.querySelector('.recentrow').click()")
+    await p.wait("ME && online && !ME.restored")
+    x = await p.ev("[getNote(0,'spr'),getName(0),mine]")
+    await w.check("notes and names are back, newer server scores win", x == ["my note", "Ada", {"s0|spr": 12, "s0|urt": 7}], x)
+    await p.ev("write('s0','spr',14);write('s0','auf',6)")
+    await p.wait(SYNCED)
+    x = await p.ev(SNAPSHOT + ".then(function(s){var o={};s.scores.forEach(function(r){o[r.criterion]=r.points});return o})")
+    await w.check("new scores still reach the server", x == {"spr": 14, "auf": 6, "urt": 7}, x)
+
+    await p.ev("setNote(0,'spr','newer')")
+    await p.wait("LS.get('opd.notes.'+ME.code)['s0|spr']==='newer'")
+    await p.open("/", LOBBY)
+    await p.ev(restore, text=text)
+    await p.wait(done)
+    x = await p.ev("[LS.get('opd.notes.'+$c)['s0|spr'],storedRooms().length]", c=code)
+    await w.check("rooms already on the device aren't overwritten", x == ["newer", 1], x)
+
+    # The room is gone from the server, but its backup still opens
+    await p.ev("localStorage.clear()")
+    w.sql("DELETE FROM rooms WHERE code=?", code)
+    await p.open("/", LOBBY)
+    await p.ev(restore, text=text)
+    await p.wait(done)
+    await p.ev("closeModal('infoModal');rejoinRecentRoom($c)", c=code)
+    await p.wait("ME && ME.gone")
+    x = await p.ev("[mine,getNote(0,'spr')]")
+    await w.check("a room deleted on the server opens from the backup", x == [{"s0|spr": 9, "s0|auf": 8}, "my note"], x)
+
+    # An empty list must not hide the join form behind a remembered tab
+    await p.ev("localStorage.clear();LS.set('opd.lobbyTab','recent')")
+    await p.size(360, 740, True)
+    await p.open("/r/" + code, LOBBY)
+    await w.check("a room link opens on the join form", await p.ev("document.getElementById('btnJoin').offsetWidth>0"))
+    await p.ev("setLobbyTab('recent')")
+    await w.check("the empty list fits a phone", await p.ev("document.documentElement.scrollWidth<=innerWidth"))
 
 
 @topic

@@ -144,6 +144,20 @@ var STRINGS_DE = {
   "lobby.recentCode": "Code",
   "lobby.recentJudges": "Jurierende",
   "lobby.recentCreated": "Erstellt",
+  "lobby.recentEmpty":
+    "Auf diesem Gerät sind keine früheren Räume gespeichert.",
+  "lobby.backup": "Räume sichern / wiederherstellen",
+  "lobby.backupNote":
+    "Die Sicherung enthält alle Räume auf diesem Gerät mit Punkten, Notizen und Namen. Gib diese Datei nicht weiter.",
+  "lobby.backupSave": "Sicherung herunterladen",
+  "lobby.backupFile": "mittelmass-raeume-{date}.json",
+  "lobby.restore": "Sicherung wiederherstellen",
+  "lobby.restoreInvalid": "Diese Datei ist keine gültige Mittelmaß-Sicherung.",
+  "lobby.restoreDone": "Wiederhergestellte Räume: {n}.",
+  "lobby.restoreKept":
+    "Schon auf diesem Gerät und deshalb nicht verändert: {n}.",
+  "lobby.restoreFailed":
+    "Nicht wiederhergestellt, weil der Eintrag beschädigt oder der Speicher voll ist: {n}.",
   "lobby.deleteRooms": "Räume löschen",
   "lobby.deleteOld": "Alte Räume löschen",
   "lobby.deleteOldTitle":
@@ -151,7 +165,7 @@ var STRINGS_DE = {
   "lobby.deleteAll": "Alle Räume löschen",
   "lobby.deleteAllTitle": "Alle Räume von diesem Gerät löschen?",
   "lobby.deleteText":
-    "Anzahl der Räume: {n}. Deine Notizen und die Namen der Redenden sind nur auf diesem Gerät gespeichert und können nicht wiederhergestellt werden. Auf dem Server werden die Räume dadurch nicht gelöscht.",
+    "Anzahl der Räume: {n}. Deine Notizen und die Namen der Redenden sind nur auf diesem Gerät gespeichert und können ohne Sicherung nicht wiederhergestellt werden. Auf dem Server werden die Räume dadurch nicht gelöscht.",
   "lobby.deleteUnsent":
     "Räume mit Eingaben, die noch nicht auf dem Server sind: {n}. Auch diese Eingaben gehen verloren.",
   "lobby.deleteConfirm": "Löschen",

@@ -179,7 +179,10 @@ in `server.py`.
 in it (`ROOM_MAX_AGE_DAYS` in `server.py`, also stated on `/datenschutz`). A
 device that still has it open says so and keeps its own scores locally. Rooms
 stored on a device stay there until the user deletes old or all rooms via
-**Räume löschen** below the lobby's room list. Review `static/datenschutz.html`
+**Räume löschen** below the lobby's room list. **Räume sichern / wiederherstellen**
+next to it saves them all, including notes and names, to a file and adds the rooms
+missing on a device back from one. A restored room first takes over the server's
+newer scores, if it still exists there. Review `static/datenschutz.html`
 whenever what the server stores changes.
 
 ### Identity

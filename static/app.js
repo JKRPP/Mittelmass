@@ -2049,6 +2049,7 @@ function resync() {
   if (!ME) return;
   if (ME.pendingCreate || ME.gone) return; // Nothing to sync with
   var session = ME;
+  var queuedBefore = Object.assign({}, queue);
   var ackedBefore = roomAcked.length;
   fetch(
     "/api/rooms/" + ME.code + "/snapshot?token=" + encodeURIComponent(ME.token),
@@ -2069,6 +2070,7 @@ function resync() {
         if (!remote[r.judge_id]) remote[r.judge_id] = {};
         remote[r.judge_id][kk(r.target, r.criterion)] = r.points;
       });
+      if (ME.restored) adoptServerScores(s.scores, queuedBefore);
       // Local state always wins over server state
       remote[ME.judge_id] = Object.assign({}, remote[ME.judge_id] || {}, mine);
       Object.keys(clearedCells).forEach(function (k) {
@@ -2110,6 +2112,28 @@ function resync() {
       paintBar();
     })
     .catch(function () {});
+}
+
+// A room restored from a backup may be older than the server, so here its scores win, except over unsent newer ones
+function adoptServerScores(rows, queuedBefore) {
+  var own = {},
+    seqs = {};
+  rows.forEach(function (r) {
+    if (r.judge_id !== ME.judge_id) return;
+    own[kk(r.target, r.criterion)] = r.points;
+    seqs[kk(r.target, r.criterion)] = r.seq;
+  });
+  [queuedBefore, queue].forEach(function (q) {
+    Object.keys(q).forEach(function (k) {
+      if (seqs[k] >= q[k].seq) return;
+      if (q[k].points === null) delete own[k];
+      else own[k] = q[k].points;
+    });
+  });
+  mine = own;
+  delete ME.restored;
+  LS.set("opd.session." + ME.code, ME);
+  saveLocal();
 }
 
 function setDeduction(speakerIdx, level) {
@@ -8528,6 +8552,199 @@ function openDeleteRoomsModal() {
 document
   .getElementById("lobbyDelete")
   .addEventListener("click", openDeleteRoomsModal);
+// Backup file: {app, version, created, client_id, seq, rooms: [{code, recent, data: {<kind>: value}}]}
+var BACKUP_VERSION = 1;
+function buildBackup() {
+  return {
+    app: "mittelmass",
+    version: BACKUP_VERSION,
+    created: Date.now(),
+    client_id: CLIENT_ID,
+    seq: LS.get("opd.seq", 0) || 0,
+    rooms: storedRooms().map(function (r) {
+      var data = {};
+      ROOM_LS_KINDS.forEach(function (kind) {
+        var v = LS.get("opd." + kind + "." + r.code, null);
+        if (v !== null) data[kind] = v;
+      });
+      return { code: r.code, recent: r, data: data };
+    }),
+  };
+}
+function downloadBackup() {
+  var url = URL.createObjectURL(
+    new Blob([JSON.stringify(buildBackup())], { type: "application/json" }),
+  );
+  var a = el("a");
+  a.href = url;
+  a.download = i18n("lobby.backupFile", {
+    date: new Date().toISOString().slice(0, 10),
+  });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Some browsers only start reading the file after the click
+  setTimeout(function () {
+    URL.revokeObjectURL(url);
+  }, 60000);
+}
+function isPlainObject(v) {
+  return !!v && typeof v === "object" && !Array.isArray(v);
+}
+// A backup's room if it is usable, else null; the file may have been edited or damaged
+function readBackupRoom(r) {
+  if (!isPlainObject(r) || !/^[A-Z0-9]{4}$/.test(r.code)) return null;
+  if (!isPlainObject(r.data)) return null;
+  var sess = r.data.session;
+  if (
+    !isPlainObject(sess) ||
+    sess.code !== r.code ||
+    typeof sess.token !== "string" ||
+    typeof sess.judge_id !== "string"
+  )
+    return null;
+  var data = {};
+  ROOM_LS_KINDS.forEach(function (kind) {
+    var v = r.data[kind];
+    var isView = kind === "view" || kind === "dashboardView";
+    if (isView ? typeof v === "string" : isPlainObject(v)) data[kind] = v;
+  });
+  // An offline room isn't on the server yet, so there is nothing newer to load
+  if (!sess.pendingCreate)
+    data.session = Object.assign({}, sess, { restored: true });
+  var recent = isPlainObject(r.recent) ? r.recent : {};
+  return {
+    code: r.code,
+    data: data,
+    recent: {
+      code: r.code,
+      name: String(sess.name || recent.name || "-"),
+      is_chair: !!sess.is_chair,
+      filled: Number(recent.filled) || 0,
+      judges: Number(recent.judges) || 0,
+      ts: Number(recent.ts) || 0,
+      created: Number(recent.created) || 0,
+    },
+  };
+}
+// Adds a backup's rooms to this device and keeps rooms already here as they are; returns {added, kept, failed} or null for another file
+function restoreBackup(text) {
+  var backup;
+  try {
+    backup = JSON.parse(text);
+  } catch (e) {
+    return null;
+  }
+  if (
+    !isPlainObject(backup) ||
+    backup.app !== "mittelmass" ||
+    backup.version !== BACKUP_VERSION ||
+    !Array.isArray(backup.rooms)
+  )
+    return null;
+  var known = {};
+  var stored = storedRooms();
+  stored.forEach(function (r) {
+    known[r.code] = true;
+  });
+  var result = { added: 0, kept: 0, failed: 0 };
+  // Far above anything written after the backup, or the server would take new scores for outdated ones
+  LS.set(
+    "opd.seq",
+    Math.max(LS.get("opd.seq", 0) || 0, Number(backup.seq) || 0) + 10000,
+  );
+  backup.rooms.forEach(function (entry) {
+    var r = readBackupRoom(entry);
+    if (!r) {
+      result.failed++;
+      return;
+    }
+    if (known[r.code]) {
+      result.kept++;
+      return;
+    }
+    var ok = Object.keys(r.data).every(function (kind) {
+      return LS.set("opd." + kind + "." + r.code, r.data[kind]);
+    });
+    ok =
+      ok &&
+      LS.set("opd.recent", (LS.get("opd.recent", []) || []).concat(r.recent));
+    if (!ok) {
+      deleteStoredRoom(r.code); // Storage is full, so don't leave half a room
+      result.failed++;
+      return;
+    }
+    known[r.code] = true;
+    result.added++;
+  });
+  // On a device without rooms, stay the same judge when a restored room is joined by its code
+  var id = backup.client_id;
+  if (
+    result.added &&
+    !stored.length &&
+    typeof id === "string" &&
+    id.length >= 8 &&
+    id.length <= 64
+  ) {
+    CLIENT_ID = id;
+    LS.set("opd.client_id", id);
+  }
+  return result;
+}
+function restoreBackupFile(file) {
+  var reader = new FileReader();
+  reader.onerror = function () {
+    openInfoModal(i18n("lobby.restore"), i18n("lobby.restoreInvalid"));
+  };
+  reader.onload = function () {
+    var res = restoreBackup(String(reader.result));
+    var text = i18n("lobby.restoreInvalid");
+    if (res) {
+      text = i18n("lobby.restoreDone", { n: res.added });
+      if (res.kept) text += " " + i18n("lobby.restoreKept", { n: res.kept });
+      if (res.failed)
+        text += " " + i18n("lobby.restoreFailed", { n: res.failed });
+    }
+    renderRecentRooms();
+    renderLobbyTabs();
+    openInfoModal(i18n("lobby.restore"), text);
+  };
+  reader.readAsText(file);
+}
+function openBackupModal() {
+  openModal("backupModal", function (box) {
+    box.appendChild(el("h2", null, i18n("lobby.backup")));
+    box.appendChild(el("p", "note", i18n("lobby.backupNote")));
+    if (storedRooms().length) {
+      var save = el("button", "btn ghost", i18n("lobby.backupSave"));
+      save.type = "button";
+      save.addEventListener("click", function () {
+        closeModal("backupModal");
+        downloadBackup();
+      });
+      box.appendChild(save);
+    }
+    var input = el("input", "hide");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.addEventListener("change", function () {
+      if (!input.files.length) return;
+      closeModal("backupModal");
+      restoreBackupFile(input.files[0]);
+    });
+    box.appendChild(input);
+    var restore = el("button", "btn ghost", i18n("lobby.restore"));
+    restore.type = "button";
+    restore.addEventListener("click", function () {
+      input.click();
+    });
+    box.appendChild(restore);
+    box.appendChild(modalCloseRow("backupModal", i18n("common.cancel")));
+  });
+}
+document
+  .getElementById("lobbyBackup")
+  .addEventListener("click", openBackupModal);
 // Stored rooms shown in the lobby; a room link's own room is left out, as it is being joined
 function lobbyRooms() {
   var here = urlCode();
@@ -8541,7 +8758,13 @@ function renderRecentRooms() {
   var rooms = lobbyRooms();
   lobbyHasRecent = rooms.length > 0;
   list.innerHTML = "";
-  if (!rooms.length) return;
+  document
+    .getElementById("lobbyDelete")
+    .classList.toggle("hide", !rooms.length);
+  if (!rooms.length) {
+    list.appendChild(el("p", "note", i18n("lobby.recentEmpty")));
+    return;
+  }
   var table = el("table", "schnelltable schnellgrid recenttable");
   var head = el("tr");
   [
@@ -8628,7 +8851,6 @@ function renderLobbyTabs() {
   var hasOt = !urlCode();
   var pane = lobbyTab;
   if (pane === "ot" && !hasOt) pane = "new";
-  if (pane === "recent" && !lobbyHasRecent) pane = "new";
   if (pane === "new" && !isMobileViewport())
     pane = lobbyHasRecent ? "recent" : hasOt ? "ot" : "lang";
   document.getElementById("v-lobby").classList.toggle("lt-new", pane === "new");
@@ -8641,7 +8863,6 @@ function renderLobbyTabs() {
       b.setAttribute("aria-pressed", String(b.dataset.lt === pane));
     },
   );
-  document.getElementById("ltRecent").classList.toggle("hide", !lobbyHasRecent);
   document.getElementById("ltOpentab").classList.toggle("hide", !hasOt);
   document
     .getElementById("lobbyRecent")
@@ -9120,7 +9341,9 @@ function showLobby() {
   var last = LS.get("opd.lastname", "");
   if (last) document.getElementById("nm").value = last;
   renderRecentRooms();
-  setLobbyTab(LS.get("opd.lobbyTab", "new"));
+  // An empty room list is only for restoring a backup, so never open on it
+  var tab = LS.get("opd.lobbyTab", "new");
+  setLobbyTab(tab === "recent" && !lobbyHasRecent ? "new" : tab);
   setTimeout(function () {
     document.getElementById("nm").focus();
   }, 100);
@@ -9146,6 +9369,7 @@ function startSession(s) {
   };
   // Kept over a reload, or an offline room would never be promoted
   if (s.pendingCreate) ME.pendingCreate = true;
+  if (s.restored) ME.restored = true; // Until the server's scores were loaded, see adoptServerScores()
   var stored = LS.set("opd.session." + s.code, ME);
   LS.set("opd.lastname", s.name);
   // Restore the last open view after a reload

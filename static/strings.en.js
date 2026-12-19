@@ -143,13 +143,27 @@ var STRINGS_EN = {
   "lobby.recentCode": "Code",
   "lobby.recentJudges": "Adjudicators",
   "lobby.recentCreated": "Created",
+  "lobby.recentEmpty": "No past rooms are stored on this device.",
+  "lobby.backup": "Back up / restore rooms",
+  "lobby.backupNote":
+    "The backup contains all rooms on this device with scores, notes and names. Don't pass the file on.",
+  "lobby.backupSave": "Download backup",
+  "lobby.backupFile": "mittelmass-rooms-{date}.json",
+  "lobby.restore": "Restore backup",
+  "lobby.restoreInvalid":
+    "This file is not a valid Mittelmaß backup. Nothing was changed.",
+  "lobby.restoreDone": "Restored rooms: {n}.",
+  "lobby.restoreKept":
+    "Already on this device and therefore left unchanged: {n}.",
+  "lobby.restoreFailed":
+    "Not restored because the entry is damaged or the storage is full: {n}.",
   "lobby.deleteRooms": "Delete rooms",
   "lobby.deleteOld": "Delete old rooms",
   "lobby.deleteOldTitle": "Delete rooms not opened here for {n} days?",
   "lobby.deleteAll": "Delete all rooms",
   "lobby.deleteAllTitle": "Delete all rooms from this device?",
   "lobby.deleteText":
-    "Number of rooms: {n}. Your notes and the speakers' names are stored only on this device and can't be recovered. This doesn't delete the rooms on the server.",
+    "Number of rooms: {n}. Your notes and the speakers' names are stored only on this device and can't be recovered without a backup. This doesn't delete the rooms on the server.",
   "lobby.deleteUnsent":
     "Rooms with entries that haven't reached the server yet: {n}. Those entries will be lost too.",
   "lobby.deleteConfirm": "Delete",

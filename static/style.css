@@ -809,9 +809,13 @@ hr.sep {
   padding: 6px 8px;
   white-space: nowrap;
 }
+.lobbyrecentfoot {
+  display: flex;
+  gap: 12px;
+  margin-top: 10px;
+}
 .lobbydelete {
-  display: block;
-  margin: 10px 0 0 auto;
+  margin-left: auto;
 }
 /* Stays visible while the rooms scroll */
 .recenttable th {
