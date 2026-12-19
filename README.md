@@ -22,7 +22,7 @@ to obtain the debates result.
 
 ### Basic procedure
 
-1. The chair opens the site, enters their name, taps **Raum erstellen**.
+1. The chair opens the site, enters their name, taps **Neuen Raum erstellen**.
 2. They get a four-character code and a link at `/r/CODE`.
 3. Wings and trainees (same access, just excluded from the average) open
    the link, enter their name, and are in.
@@ -52,7 +52,8 @@ device that opened it.
 The mobile version of Mittelmaß is available [online](https://opd.krapp.io/) or as a bubblewrap-packaged apk for android devices on our [releases page](https://github.com/JKRPP/Mittelmass/releases)
 
 Mobile users get a fast number-entry layout for rapid entry and comparisson
-of scores, consisting of four tabs:
+of scores. Everyone has the tabs Namen, Reden, Team and Übersicht; the others
+depend on the judge's role and the room:
 
 - **Namen**: Entry of individual speaker names for better tracking in scoring
 and discussions. Never shared with the server, only stored locally. Also lists
@@ -91,10 +92,10 @@ functionality through their wider screen. Score and note entry can be done
 entirely from the keyboard; a few secondary controls (deductions,
 exclusions, the per-score +1/-1 nudge buttons) remain click-only.
 
-The desktop app consists of four
-screens that the user can switch through using the chrome bar on top, `alt`
-+`1,2,3,4` to switch to a view directly or `pgup` / `pgdown` to cycle to the
-previous/next tab:
+The desktop app has one screen per tab in the bar on top. `alt` + `1`-`9` jumps
+to a visible tab directly, `pgup` / `pgdown` cycles to the previous/next one.
+Dashboard and Offline-Jurierende only appear when they are available to the
+judge:
 
 - **Namen**: A menu to enter speaker names. Speaker names are never stored
 or synced to the server and are only displayed to the user themselves for
@@ -113,29 +114,25 @@ can additionally click the dot labelled "Ab" to cycle between no deduction, smal
 deduction and big deduction for each speaker.
 - **Allgemeine Notizen**: A space to place general notes about both teams in the
 debate, does not affect scoring
-- **Dashboard**: An overview for the chair to moderate the adjudication discussion.
-Shows a column of the average score and spread for each speech and team point category
-on the left, a column of the highest individual category spreads on the right and a large
-column in the middle in which any speech or team point category selected on either column
-can be inspected, showing each score from every judge. On the bottom, the complete ballot
-as to be filled out and submitted to the tournament organizers can be seen live. Chairs can
-unlock the dashboard view (minus the right column) for all other judges using
-a button in the top chrome.
+- **Dashboard**: An overview for the chair to moderate the adjudication discussion,
+in three sub-tabs. **Einzelergebnisse** shows each judge's result and the panel's: team totals,
+winner, margin and best speech. **Wertung** lists every speech and team point category with each
+judge's points, average, spread and the categories judges disagree on most, sortable by team,
+spread or speaking order; a row opens to show every single score. **Ballot** is the complete
+ballot as to be submitted to the tournament organizers. All three update live. Chairs can unlock
+the dashboard, read-only, for all other judges with the **Für Wings / Trainees** switch in its
+top right corner.
 - **Offline-Jurierende**: If a user has added offline judges (judges not using the software)
 via the chair or names view, they can add their complete scores in fields here. The cursor
 moves on by itself once a score is complete, arrow keys move freely, and empty fields are tinted.
 - **Export**: Judges can print their notes or save them as a PDF, or export all their points
 and notes as plain text. The text can be copied or sent to mittelmass@krapp.io: the app opens
 a mail in the judge's own mail app and copies the text, which is then pasted into the mail.
-- **Opentab**: If the debate being judged is part of a tournament, the user can paste their
-ballot url to automatically align and submit the ballot to opentab. Authentication tokens
-are requested through the server via the users private url, but only ever stored in the users
-browser memory. The Opentab function is only available to chairs. Connecting to Opentab
-automatically fills free speaker names and enables dropdowns to select names as they appear
-on Opentab.
-
-The desktop version currently offers a bookmarklet to automatically export and
-fill in the ballot in the Opentab software.
+- **Opentab** (chairs only, in the Export tab): If the debate being judged is part of a tournament,
+the chair can paste their ballot url to connect the room to Opentab, match the judges and submit the
+ballot directly. Authentication tokens are requested through the server via the chair's private url,
+but only ever stored in the browser's `localStorage`. Free speakers' names are taken over from Opentab
+with **Namen für fraktionsfreie Reden aus OpenTab übernehmen**; the speakers of team speeches are picked from dropdowns.
 
 ## Basic design
 
@@ -172,14 +169,16 @@ the server until the chair shares the dashboard.
 
 **Rate limits** are 300 requests per minute per judge inside a room, so judges
 on one venue Wi-Fi don't block each other, and 300 per IP for joining and the
-lobby. See "Rate limiting" in `server.py`.
+lobby. Requests from inside rooms are also capped at 3000 per minute per IP, and
+new rooms at 60 per IP in 10 minutes. See `api_limiter` and the limiters below it
+in `server.py`.
 
 **Rooms expire.** A room nobody has used for 90 days is deleted with everything
 in it (`ROOM_MAX_AGE_DAYS` in `server.py`, also stated on `/datenschutz`). A
 device that still has it open says so and keeps its own scores locally. Rooms
-stored on a device stay there until the user deletes old or all rooms in the
-lobby's room list. Review
-`static/datenschutz.html` whenever what the server stores changes.
+stored on a device stay there until the user deletes old or all rooms via
+**Räume löschen** below the lobby's room list. Review `static/datenschutz.html`
+whenever what the server stores changes.
 
 ### Identity
 
@@ -196,18 +195,25 @@ scores      (judge_id, target, criterion, points, seq, updated_at, deleted,
              PRIMARY KEY (judge_id, target, criterion))
 deductions  (room_code, speaker_idx, level, updated_at, PRIMARY KEY (room_code, speaker_idx))
 exclusions  (judge_id, target, updated_at, PRIMARY KEY (judge_id, target))
+offline_judges  (id PK, room_code, name, hidden, updated_at)
+offline_scores  (offline_id, target, points, updated_at, PRIMARY KEY (offline_id, target))
 ```
 
-`target` is `s0`–`s8` for speakers and `t0`/`t1` for teams. `criterion` is a
-rubric key (`spr`, `zfrag`, …). Deductions and exclusions each have their
-own table. The chair view is a `GROUP BY target, criterion`.
+`target` is `s0`–`s15` for speakers and `t0`/`t1` for teams. `s0`–`s3` are the
+opening and supplementary speeches, `s4`–`s13` are reserved for free speakers, of
+which the room shows the first `free_speakers` (3 by default), and `s14`/`s15` are
+the closing speeches. `criterion` is a rubric key (`spr`, `zfrag`, …). Deductions and
+exclusions each have their own table; offline judges only have one sum per target.
+The server stores single scores only: averages, spreads and totals are calculated
+in the browser (`computeChairSummary()` in `static/app.js`). A speaker's total never
+goes below 0 after deductions.
 
 ### Rubric
 
-Everything format-specific is in `RUBRIC`-style constants at the top of
-`static/app.js`: speakers, criteria, team categories, the Notenskala, and the
-Umrechnungstabelle from the OPD adjudication sheet. A rubric revision is an edit to
-those constants. Points are stored, translation to grades is calculated locally.
+Everything format-specific is in constants near the top of `static/app.js`:
+`SPEAKERS`, `CRITERIA`, `TEAMCATS`, `NOTEN` (the Notenskala) and `UMR` (the
+Umrechnungstabelle from the OPD adjudication sheet). A rubric revision is an edit to
+those constants and their names in `static/strings.de.js` and `static/strings.en.js`. Points are stored, translation to grades is calculated locally.
 
 ### Texts
 
@@ -246,7 +252,7 @@ docker compose up -d
 ```
 
 `docker-compose.yml` expects an external Docker network to publish to
-(default name `proxy`, override with `PROXY_NETWORK` in `.env`. The app
+(default name `proxy`, override with `PROXY_NETWORK` in `.env`). The app
 listens on `OPD_PORT` (default `8000`) and keeps its SQLite database in
 the `opd_data` volume, so it survives container recreation.
 
