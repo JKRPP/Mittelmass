@@ -285,6 +285,16 @@ var STRINGS_DE = {
   "jury.removedNotice":
     "Du wurdest aus der Wertung genommen. Du kannst weiter bewerten, deine Punkte zählen aber vorerst nicht mit.",
   "jury.restoredNotice": "Du wurdest wieder in die Wertung aufgenommen.",
+  "jury.handOver": "Chair wechseln",
+  "jury.handOverNote":
+    "Wer soll den Chair übernehmen? Trainees müssen dafür erst wieder Wing sein.",
+  "jury.confirmHandOver":
+    "Chair wirklich an {name} übergeben? Du wirst dann Wing und kannst das nicht selbst rückgängig machen.",
+  "jury.handOverFailed":
+    "Der Chair konnte nicht übergeben werden. Dafür müssen eine Verbindung bestehen und alle Änderungen übertragen sein.",
+  "jury.nowChairNotice": "Du bist jetzt Chair dieses Raums.",
+  "jury.nameChair": "{name} ©",
+  "jury.nameStatus": "{name} ({status})",
   "jury.empty": "Noch keine Jurierenden.",
   "jury.progress": "Stand",
   "jury.actions": "Aktionen",

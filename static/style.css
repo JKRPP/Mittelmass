@@ -3126,6 +3126,15 @@ body.blattresizing .blattcol {
   border-top: 1px solid var(--line);
   background: var(--card);
 }
+.roomtable > .offlinejudgeadd:not(:last-child) {
+  margin-bottom: 0;
+}
+.handoverpick {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
 .roomtable > .offlinejudgeadd:hover {
   background: color-mix(in srgb, var(--ink) 5%, var(--paper));
 }

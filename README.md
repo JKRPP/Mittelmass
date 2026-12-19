@@ -57,7 +57,8 @@ depend on the judge's role and the room:
 
 - **Namen**: Entry of individual speaker names for better tracking in scoring
 and discussions. Never shared with the server, only stored locally. Also lists
-the jury, where chairs can add offline judges.
+the jury, where chairs can add offline judges or hand the chair role over to a wing
+(**Chair übergeben**, also in the Chair tab under Jury).
 
 - **Reden**: Entry of individual speakers points using a school-grade layouted
 number pad. Chairs can give deductions via buttons only available to them.
@@ -157,7 +158,8 @@ are dropped.
 **Everything else that affects the result is queued too.** Deductions,
 exclusions, the free-speaker count, wing/trainee changes, sharing the dashboard
 and the chair's entries for offline judges are saved locally and resent in order
-until the server confirms them.
+until the server confirms them. Handing over the chair is the exception: it needs a
+connection, with all of the chair's changes synced.
 
 **The timer is sent as a complete state**, not as single steps, and resent until
 confirmed. If another judge changed it in the meantime, their change wins. An

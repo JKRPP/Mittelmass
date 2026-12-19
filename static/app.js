@@ -1950,6 +1950,11 @@ function connect() {
         peers[j.id] = j;
       });
       applyRoomOps(roomQueue);
+      if (peers[ME.judge_id] && applyChairRole(peers[ME.judge_id].is_chair)) {
+        resync(); // The server sends the chair more scores than a wing
+        render();
+        return;
+      }
       if (view === "chair" || view === "namen" || isDesktopWidth()) render();
     } else if (m.type === "deductions") {
       deductions[m.speaker_idx] = m.level;
@@ -2061,7 +2066,7 @@ function resync() {
       Object.keys(clearedCells).forEach(function (k) {
         delete remote[ME.judge_id][k];
       });
-      ME.is_chair = s.me.is_chair;
+      applyChairRole(s.me.is_chair);
       spreadOpen = !!s.spread_open;
       freeSpeakerCount = s.free_speakers || 3;
       syncServerClock(s.server_time);
@@ -2309,6 +2314,46 @@ function setOfflineHidden(offlineId, hidden) {
 function setOfflineScore(offlineId, target, points) {
   if (!ME || !ME.is_chair) return;
   writeRoomOp({ kind: "score", id: offlineId, target: target, points: points });
+}
+
+// Takes over the role the server reports for this judge; true if it changed
+function applyChairRole(isChair) {
+  if (ME.is_chair === isChair) return false;
+  ME.is_chair = isChair;
+  LS.set("opd.session." + ME.code, ME);
+  recordRecentRoom(ME.code, ME.name, isChair);
+  updateChairTab();
+  renderMenuBody();
+  if (isChair) openInfoModal(null, i18n("jury.nowChairNotice"));
+  return true;
+}
+// Sent directly instead of queued: it needs a connection, and the chair's unsent changes would be refused afterwards
+function handOverChair(id) {
+  if (!ME || !ME.is_chair) return;
+  if (!online || ME.pendingCreate || roomQueue.length) {
+    openInfoModal(null, i18n("jury.handOverFailed"));
+    return;
+  }
+  var session = ME;
+  fetchWithTimeout(
+    "/api/rooms/" +
+      ME.code +
+      "/judges/" +
+      encodeURIComponent(id) +
+      "/chair?token=" +
+      encodeURIComponent(ME.token),
+    { method: "POST" },
+  )
+    .then(function (r) {
+      checkRoomGone(r, session);
+      if (ME !== session || ME.gone) return;
+      if (isRejected(r)) handleRejected();
+      else if (!r.ok) throw new Error("http " + r.status);
+      else resync(); // In case the live update got lost
+    })
+    .catch(function () {
+      if (ME === session) openInfoModal(null, i18n("jury.handOverFailed"));
+    });
 }
 
 function handleRemoved() {
@@ -3172,6 +3217,43 @@ function confirmHiddenToggle(id, name, goingHidden) {
     },
   });
 }
+// Wings the chair role can go to; trainees have to be made wings first
+function handOverCandidates() {
+  return activeJudges().filter(function (id) {
+    return !peers[id].is_chair;
+  });
+}
+// "Chair übergeben" button for both jury lists, or null if this judge can't hand over
+function handOverButton(cls) {
+  if (!ME.is_chair || !handOverCandidates().length) return null;
+  var b = el("button", cls, i18n("jury.handOver"));
+  b.type = "button";
+  b.addEventListener("click", openHandOverModal);
+  return b;
+}
+function openHandOverModal() {
+  openModal("handOverModal", function (box) {
+    box.appendChild(el("h2", null, i18n("jury.handOver")));
+    box.appendChild(el("p", "note", i18n("jury.handOverNote")));
+    handOverCandidates().forEach(function (id) {
+      var name = peers[id].name;
+      var b = el("button", "btn ghost handoverpick", name);
+      b.type = "button";
+      b.addEventListener("click", function () {
+        closeModal("handOverModal");
+        openConfirmModal({
+          text: i18n("jury.confirmHandOver", { name: name }),
+          confirmLabel: i18n("jury.handOver"),
+          onConfirm: function () {
+            handOverChair(id);
+          },
+        });
+      });
+      box.appendChild(b);
+    });
+    box.appendChild(modalCloseRow("handOverModal", i18n("common.cancel")));
+  });
+}
 function activeJudges() {
   return Object.keys(peers).filter(function (id) {
     return !peers[id].hidden;
@@ -3976,6 +4058,8 @@ function chairJurySection() {
   ffr.type = "button";
   ffr.addEventListener("click", openFreeSpeakersModal);
   wrap.appendChild(ffr);
+  var handOver = handOverButton("btn ghost");
+  if (handOver) wrap.appendChild(handOver);
   return wrap;
 }
 // Mobile Chair tab: folder tabs (Spreads, Ergebnis, Ballot, Jury) for the chair; wings with the released dashboard get Spreads and Ergebnis
@@ -7310,6 +7394,11 @@ function namenStage() {
   return stage;
 }
 
+// "Name (Offline, Trainee)"; empty statuses are skipped
+function nameWithStatus(name, statuses) {
+  var status = statuses.filter(Boolean).join(", ");
+  return status ? i18n("jury.nameStatus", { name: name, status: status }) : name;
+}
 // Jury card of both Namen views: every judge, the chair's Wing/Trainee switches and the add button for offline judges
 function namenJuryCard() {
   var jury = el("div", "roomtable jury");
@@ -7322,12 +7411,9 @@ function namenJuryCard() {
       el(
         "span",
         "juryname",
-        j.name +
-          (j.is_chair
-            ? " - " + i18n("role.chair")
-            : j.hidden
-              ? " - " + i18n("role.trainee")
-              : ""),
+        j.is_chair
+          ? i18n("jury.nameChair", { name: j.name })
+          : nameWithStatus(j.name, [j.hidden && i18n("role.trainee")]),
       ),
     );
     // Only the chair can toggle a wing's trainee status (the server enforces this too)
@@ -7356,8 +7442,10 @@ function namenJuryCard() {
       el(
         "span",
         "juryname",
-        (j.name ? name + " - " + i18n("common.offline") : name) +
-          (j.hidden ? " - " + i18n("role.trainee") : ""),
+        nameWithStatus(name, [
+          j.name && i18n("common.offline"),
+          j.hidden && i18n("role.trainee"),
+        ]),
       ),
     );
     if (ME.is_chair) {
@@ -7386,6 +7474,11 @@ function namenJuryCard() {
     addOfflineBtn.tabIndex = -1;
     addOfflineBtn.addEventListener("click", addOfflineJudgeAndOpenPanel);
     jury.appendChild(addOfflineBtn);
+    var handOver = handOverButton("offlinejudgeadd");
+    if (handOver) {
+      handOver.tabIndex = -1;
+      jury.appendChild(handOver);
+    }
   }
   return jury;
 }

@@ -182,6 +182,24 @@ with TestClient(server.app) as c:
         any(j["id"] == w2["judge_id"] and j["hidden"] for j in snap["judges"]),
     )
 
+    # Handing over the chair
+    def hand_over(sender, to):
+        return c.post(f"/api/rooms/{code}/judges/{to['judge_id']}/chair?token={sender['token']}").status_code
+
+    def chairs():
+        judges = c.get(f"/api/rooms/{code}/snapshot?token={chair['token']}").json()["judges"]
+        return [j["id"] for j in judges if j["is_chair"]]
+
+    check("wing cannot take the chair", hand_over(w1, w1) == 403)
+    check("trainee cannot become chair", hand_over(chair, w2) == 400)
+    check("unknown judge cannot become chair", hand_over(chair, {"judge_id": "nobody"}) == 404)
+    check("refused handovers change nothing", chairs() == [chair["judge_id"]], chairs())
+    check("chair can be handed over", hand_over(chair, w1) == 200 and chairs() == [w1["judge_id"]])
+    check("a repeated handover is harmless", hand_over(chair, w1) == 200 and chairs() == [w1["judge_id"]])
+    r = c.post(f"/api/rooms/{code}/free_speakers?count=3&token={chair['token']}")
+    check("the previous chair loses their rights", r.status_code == 403)
+    check("the new chair can hand it back", hand_over(w1, chair) == 200 and chairs() == [chair["judge_id"]])
+
     # The worker has to sit at the root to control / and /r/CODE
     r = c.get("/sw.js")
     check(

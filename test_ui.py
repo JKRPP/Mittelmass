@@ -510,6 +510,50 @@ async def sharing(w):
     await w.check("the phone's jury tab is live too", await chair.until("document.getElementById('v-chair').textContent.indexOf('11/')!==-1"))
 
 
+@topic
+async def handover(w):
+    chair, wing, code, wing_id = await w.chair_and_wing()
+    chair_id = await chair.ev("ME.judge_id")
+    held = "Object.keys(remote[$id]||{}).length"
+    await chair.ev("write('s0','spr',9)")
+    await wing.ev("write('s0','spr',8)")
+    await chair.wait(SYNCED + " && " + held + "===1", id=wing_id)
+    await chair.ev("setDashboardView('namen');render()")
+    button = "[].filter.call(document.querySelectorAll('#v-namenroom .jury button'),function(b){return b.textContent===i18n('jury.handOver')})"
+    await w.check("only the chair gets the button", await chair.ev(button + ".length===1") and await wing.ev(button + ".length===0"))
+    names = "[].map.call(document.querySelectorAll('#v-namenroom .juryname'),function(e){return e.textContent})"
+    x = await chair.ev(names)
+    await w.check("the jury card marks the chair with ©", x == ["Chair ©", "Wing"], x)
+    x = await chair.ev("[nameWithStatus('A',['Offline','Trainee']),nameWithStatus('A',['',false])]")
+    await w.check("several statuses share the parentheses", x == ["A (Offline, Trainee)", "A"], x)
+    hand_over = button + "[0].click();document.querySelector('#handOverModal .handoverpick').click();" + CONFIRM
+
+    await chair.intercept()
+    await chair.fail("/free_speakers")
+    await chair.ev(FREE_SPEAKERS, n="5")
+    await chair.ev(hand_over)
+    await w.check("refused while changes are unsent", await chair.ev(INFO + ".indexOf(i18n('jury.handOverFailed'))!==-1 && ME.is_chair"))
+    await chair.ev("closeModal('infoModal')")
+    await chair.heal()
+    await chair.wait(SYNCED)
+
+    await chair.ev(hand_over)
+    await w.check("the wing becomes chair and is told", await wing.until("ME.is_chair && " + INFO + ".indexOf(i18n('jury.nowChairNotice'))!==-1"))
+    await w.check("the new chair gets all scores", await wing.until(held + "===1", id=chair_id))
+    await w.check("and the button", await wing.until(button + ".length===1"))
+    await w.check("the old chair is a wing without foreign scores", await chair.until("!ME.is_chair && " + held + "===0", id=wing_id))
+    await w.check("but keeps their own", await chair.ev("remote[ME.judge_id]['s0|spr']===9"))
+    await w.check("and loses the button", await chair.until(button + ".length===0"))
+    stored = "LS.get('opd.session.'+ME.code).is_chair"
+    await w.check("both roles are stored for a reload", [await chair.ev(stored), await wing.ev(stored)] == [False, True])
+    await wing.ev("closeModal('infoModal')")
+    await wing.ev(FREE_SPEAKERS, n="6")
+    await w.check("the new chair's changes are accepted", await chair.until("freeSpeakerCount===6"))
+    await wing.size(400, 800, True)
+    await wing.ev("showView('chair');dashSectionByView.chairm='jury';render()")
+    await w.check("the phone's jury tab has it too", await wing.ev("document.getElementById('v-chair').textContent.indexOf(i18n('jury.handOver'))!==-1"))
+
+
 # A ballot as OpenTab sends it, with both room judges mapped
 BALLOT = """otState.debateId='d';otState.tournamentId='t';otSaveToken('t','x');otState.ballot={uuid:'b',
   speeches:[{role:'government',position:0,speaker:null},{role:'opposition',position:0,speaker:null}],

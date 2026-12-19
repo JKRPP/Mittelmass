@@ -701,6 +701,34 @@ async def set_hidden(
         con.close()
 
 
+@app.post("/api/rooms/{code}/judges/{judge_id}/chair")
+async def hand_over_chair(code: str, judge_id: str, token: str = Query(...)):
+    """Make another judge the chair; the previous chair becomes a wing"""
+    code = code.upper()
+    con = db()
+    try:
+        me = auth(con, code, token)
+        target = con.execute(
+            "SELECT is_chair, hidden FROM judges WHERE id=? AND room_code=?",
+            (judge_id, code),
+        ).fetchone()
+        if target and target["is_chair"]:
+            return {"ok": True}  # A retry, whose sender is no longer chair
+        if not me["is_chair"]:
+            raise HTTPException(403, "only the chair can do that")
+        if not target:
+            raise HTTPException(404, "judge not found")
+        if target["hidden"]:
+            raise HTTPException(400, "a trainee cannot be chair")
+        # One statement, so the room always has exactly one chair
+        con.execute("UPDATE judges SET is_chair=(id=?) WHERE room_code=?", (judge_id, code))
+        con.commit()
+        await hub.broadcast(code, {"type": "judges", "judges": judge_list(con, code)})
+        return {"ok": True}
+    finally:
+        con.close()
+
+
 @app.post("/api/rooms/{code}/deductions")
 async def set_deduction(code: str, body: DeductionSet, token: str = Query(...)):
     code = code.upper()

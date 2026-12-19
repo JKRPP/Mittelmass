@@ -277,6 +277,16 @@ var STRINGS_EN = {
   "jury.removedNotice":
     "You were removed from the result. You can still enter and update points, but for now they don't affect the result.",
   "jury.restoredNotice": "You were entered back into the result.",
+  "jury.handOver": "Hand over chair",
+  "jury.handOverNote":
+    "Who should take over as chair? Trainees have to be made wings first.",
+  "jury.confirmHandOver":
+    "Are you sure you want to hand over the chair to {name}? You will become a wing and can't undo this yourself.",
+  "jury.handOverFailed":
+    "The chair could not be handed over. This needs a connection and all changes to be synced.",
+  "jury.nowChairNotice": "You are now the chair of this room.",
+  "jury.nameChair": "{name} ©",
+  "jury.nameStatus": "{name} ({status})",
   "jury.empty": "No adjudicators yet.",
   "jury.progress": "Progress",
   "jury.actions": "Actions",
