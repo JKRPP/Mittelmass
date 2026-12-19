@@ -440,7 +440,8 @@ var STRINGS_DE = {
   "shortcut.commitKeys": "Enter",
   "shortcut.commit": "Punkte übernehmen und zum nächsten Feld springen",
   "shortcut.arrowKeys": "↑ ↓ ← →",
-  "shortcut.arrows": "Zwischen den Feldern der Offline-Jurierenden wechseln",
+  "shortcut.arrows":
+    "Zwischen den Feldern der kompletten Wertung und der Offline-Jurierenden wechseln",
   "shortcut.closeKeys": "Esc",
   "shortcut.close": "Popup schließen",
   "shortcut.helpKeys": "?",

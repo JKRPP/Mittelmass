@@ -707,7 +707,7 @@ async def score_entry(w):
     }
     for mode, view, typed, shown, stored in (
         ("", "schnell", "1x7", "17", 17),
-        ("", "schnell", "99", "20", 20),
+        ("", "schnell", "25", "20", 20),
         ("", "blatt", "8", "8", 8),
         ("", "blatt", "99", "20", 20),
         ("", "teampoints", "99", "25", 25),
@@ -730,6 +730,37 @@ async def score_entry(w):
         )
         good = x[0] == shown and (x[1] == stored if stored is not None else 0 < x[1] < 25) and x[2]
         await w.check(f"{view}, {mode or 'points'}: typing {typed} and Enter gives {shown} and moves on", good, x)
+    # Komplette Wertung moves on by itself; fields 0 to 44 are the speeches, then 7 per team
+    cells = "[].slice.call(document.querySelectorAll('#v-schnell input.schnellinput'))"
+    at = cells + ".indexOf(document.activeElement)"
+    for mode, start, typed, moved, stored in (
+        ("", 0, "17", 1, "17"),
+        ("", 0, "3", 1, "3"),
+        ("", 0, "2", 0, "2"),
+        ("", 44, "15", 45, "15"),
+        ("", 45, "25", 46, "25"),
+        ("", 51, "6", 52, "6"),
+        ("", 58, "50", -1, "50"),
+        ("numbers", 0, "2+", 1, "2+"),
+        ("numbers", 0, "2", 0, "2"),
+        ("numbers", 0, "++", 0, "++"),
+        ("letters", 0, "b-", 1, "B-"),
+    ):
+        await p.ev(
+            "document.activeElement.blur();setGradeInputMode('speaker',$m);setGradeInputMode('team',$m);setDashboardView('schnell');render();" + cells + "[$i].focus()",
+            m=mode, i=start,
+        )
+        await p.type(typed)
+        x = [await p.ev(at), await p.ev(cells + "[$i].value", i=start)]
+        await w.check(f"schnell, {mode or 'points'}: typing {typed} in field {start} leads to {moved}", x == [moved, stored], x)
+    await p.ev("document.activeElement.blur();setGradeInputMode('speaker','');setGradeInputMode('team','');render()")
+    x = await p.ev("[tget(1,6)," + cells + ".length]")
+    await w.check("the last field is stored without leaving it", x == [50, 59], x)
+    arrow = cells + "[$i].focus();document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:$k,bubbles:true}));"
+    x = [await p.ev(arrow + at, i=i, k=k) for i, k in ((0, "ArrowDown"), (5, "ArrowUp"), (0, "ArrowRight"), (1, "ArrowLeft"), (45, "ArrowDown"), (0, "ArrowUp"))]
+    await w.check("arrow keys move within a table", x == [5, 0, 1, 0, 52, 0], x)
+    await p.ev("document.activeElement.blur()")
+
     await p.ev("setGradeInputMode('speaker','');setGradeInputMode('team','');write('s0','spr',19);write('t0','eroef',1);" + show, v="blatt")
     x = await p.ev(
         "(function(){var b=document.getElementById('blatt-plus-0-0');b.click();return [sget(0,0),b.disabled,document.getElementById('blatt-val-0-0').value,document.getElementById('blattTot').textContent===String(personPunkte(0))]})()"

@@ -5808,10 +5808,16 @@ function focusNextNumberInput(inp) {
   var inputs = [].slice.call(root.querySelectorAll("input.schnellinput"));
   var next = inputs[inputs.indexOf(inp) + 1];
   if (next) next.focus();
+  else inp.blur(); // Commits the last field, too
 }
 
+// Whether nothing more can be typed into a score field: no further digit fits under max, or a grade already has its + or -
+function isCompleteScore(value, max, grade) {
+  if (grade) return value.length === 2 && pointsFromGrade(value, max) !== undefined;
+  return value !== "" && Number(value) * 10 > max;
+}
 // Shared character filter, select-on-focus and Enter-to-next for desktop score fields, taking numbers or, given a grade mode, its grade characters;
-// opts: {width, extraClass, onEnter}, width: false leaves sizing to CSS
+// opts: {width, extraClass, onEnter, skipMax}, width: false leaves sizing to CSS; with skipMax, the field's maximum, a complete score moves on like Enter
 function schnellNumberInput(opts, grade) {
   opts = opts || {};
   var inp = el(
@@ -5827,13 +5833,17 @@ function schnellNumberInput(opts, grade) {
   inp.addEventListener("focus", function () {
     inp.select();
   });
-  inp.addEventListener("input", function () {
+  inp.addEventListener("input", function (e) {
     var clean = !grade
       ? inp.value.replace(/[^0-9]/g, "")
       : grade === "letters"
         ? inp.value.toUpperCase().replace(/[^A-F+-]/g, "").slice(0, 2)
         : inp.value.replace(/[^1-6+-]/g, "").slice(0, 2);
     if (clean !== inp.value) inp.value = clean;
+    if (opts.skipMax === undefined || /^delete/.test(e.inputType || "")) return;
+    // Commits through the change event when focus leaves the field
+    if (isCompleteScore(clean, opts.skipMax, grade))
+      (opts.onEnter || focusNextNumberInput)(inp);
   });
   inp.addEventListener("keydown", function (e) {
     if (e.key === "Enter") {
@@ -5875,7 +5885,7 @@ function commitScoreField(inp, max, target, criterion, kind, refresh) {
 function schnellSpeakerInput(s, c) {
   var grade = gradeInputMode("speaker");
   // Grid cells size the field, so no fixed width
-  var inp = schnellNumberInput({ width: false }, grade);
+  var inp = schnellNumberInput({ width: false, skipMax: 20 }, grade);
   function refresh() {
     var v = sget(s, c);
     inp.value = v === null ? "" : grade ? gradeMarkFor(v, grade) : String(v);
@@ -5892,7 +5902,7 @@ function schnellSpeakerInput(s, c) {
 function schnellTeamInput(t, catIdx) {
   var cat = TEAMCATS[catIdx];
   var grade = gradeInputMode("team");
-  var inp = schnellNumberInput({ width: false }, grade);
+  var inp = schnellNumberInput({ width: false, skipMax: cat.max }, grade);
   function refresh() {
     var v = tget(t, catIdx);
     inp.value =
@@ -5981,6 +5991,7 @@ function schnellSpeakerRow(s, teamCls) {
 // Speeches in speaking order, no group rows; the team shows in the name's colour
 function schnellSpeakerTable() {
   var table = el("table", "schnelltable schnellgrid schnelltable-speaker");
+  table.addEventListener("keydown", scoreArrowKeys);
   var head = el("tr");
   head.appendChild(el("th", "l", i18n("common.speech")));
   CRITERIA.forEach(function (c) {
@@ -6002,6 +6013,7 @@ function schnellSpeakerTable() {
 
 function schnellTeamTable() {
   var table = el("table", "schnelltable schnellgrid");
+  table.addEventListener("keydown", scoreArrowKeys);
   var head1 = el("tr");
   var teamTh = el("th", "l", i18n("common.team"));
   teamTh.setAttribute("rowspan", "2");
@@ -6133,6 +6145,7 @@ function offlineScoreInput(offlineId, target, max, tabIdx, onNext) {
   var inp = schnellNumberInput({
     onEnter: onNext,
     width: false,
+    skipMax: max,
   });
   inp.tabIndex = tabIdx;
   inp.placeholder = " "; // Lets CSS tint empty fields via :placeholder-shown
@@ -6144,15 +6157,10 @@ function offlineScoreInput(offlineId, target, max, tabIdx, onNext) {
   inp.addEventListener("change", function () {
     commitOfflineScoreField(inp, max, offlineId, target, refresh);
   });
-  inp.addEventListener("input", function (e) {
-    if (/^delete/.test(e.inputType || "")) return;
-    // Commits through the change event when focus leaves the field
-    if (inp.value !== "" && Number(inp.value) * 10 > max) onNext(inp);
-  });
   return inp;
 }
-// Arrow keys step between the score fields of an offline-judge table, regardless of the entry order
-function offlineArrowKeys(e) {
+// Arrow keys step between the score fields of a table, for offline judges regardless of the entry order
+function scoreArrowKeys(e) {
   var step = {
     ArrowUp: [-1, 0],
     ArrowDown: [1, 0],
@@ -6347,7 +6355,7 @@ function buildOfflineJuryTable(container, only) {
       var lbl = e.target.closest("td.l");
       if (lbl) lbl.parentNode.querySelector("input").focus();
     });
-  else table.addEventListener("keydown", offlineArrowKeys);
+  else table.addEventListener("keydown", scoreArrowKeys);
   container.appendChild(table);
 }
 // Tab-strip switch for offlineEntryOrder

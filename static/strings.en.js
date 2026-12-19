@@ -428,7 +428,8 @@ var STRINGS_EN = {
   "shortcut.commitKeys": "Enter",
   "shortcut.commit": "Enter points and jump to the next field",
   "shortcut.arrowKeys": "↑ ↓ ← →",
-  "shortcut.arrows": "Switch between fields for offline adjudicators",
+  "shortcut.arrows":
+    "Switch between fields in Full scoring and for offline adjudicators",
   "shortcut.closeKeys": "Esc",
   "shortcut.close": "Close popup",
   "shortcut.helpKeys": "?",

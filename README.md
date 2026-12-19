@@ -110,7 +110,8 @@ can switch between speeches by using either the arrow buttons on top or `alt` + 
 notes. If a user swapped into interaction note-taking using `alt` + `I`, the
 same shortcut can be used to switch back to the speech the user had just opened.
 - **Komplette Wertung**: A table of all points accross the 59 categories. Users
-can rapidly enter all their scores using the `tab` key on their keyboard. Chairs
+can rapidly enter all their scores: the cursor moves on by itself once a score is complete,
+`tab` or `enter` confirm a shorter one, and arrow keys move freely within a table. Chairs
 can additionally click the dot labelled "Ab" to cycle between no deduction, small
 deduction and big deduction for each speaker.
 - **Allgemeine Notizen**: A space to place general notes about both teams in the
