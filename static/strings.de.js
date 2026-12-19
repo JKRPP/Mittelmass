@@ -162,6 +162,7 @@ var STRINGS_DE = {
 
   // Legal links
   "legal.imprint": "Impressum",
+  "legal.privacy": "Datenschutz",
   "legal.license": "Lizenz",
   "legal.licenseMit": "MIT-Lizenz",
   "legal.github": "GitHub",
@@ -173,6 +174,7 @@ var STRINGS_DE = {
   "status.pending": "{n} ausstehend",
   "status.offlinePending": "offline - {n} gespeichert",
   "status.offline": "offline",
+  "status.roomGone": "Raum gelöscht",
   "status.rejected":
     "Der Server hat eine Änderung abgelehnt. Sie wurde zurückgenommen.",
 
@@ -189,6 +191,9 @@ var STRINGS_DE = {
   "room.copied": "Kopiert",
   "room.qrCode": "QR-Code",
   "room.qrAria": "QR-Code für {url}",
+  "room.goneTitle": "Raum nicht mehr vorhanden",
+  "room.goneText":
+    "Diesen Raum gibt es auf dem Server nicht mehr. Deine Punkte und Notizen bleiben auf diesem Gerät gespeichert, werden aber nicht mehr mit anderen geteilt.",
   "room.onlineTitle": "Raum wurde online geschaltet",
   "room.onlineText":
     "Neuer Code: {code}. Bitte den Link erneut teilen, damit die anderen Jurierenden beitreten können.",
@@ -448,7 +453,7 @@ var STRINGS_DE = {
   "opentab.confirmRemove":
     "{name} von diesem Gerät trennen? Deine Räume bleiben erhalten. Zum erneuten Verbinden brauchst du deinen privaten Link.",
   "opentab.intro":
-    "Verbindet direkt mit dem OpenTab-Server dieses Turniers. Zugangsdaten werden nur in diesem Browser gespeichert.",
+    "Verbindet über unseren Server mit dem OpenTab-Server dieses Turniers. Zugangsdaten werden nur in diesem Browser gespeichert.",
   "opentab.needRegistration":
     "Kein gespeicherter Zugang für dieses Turnier gefunden. Bitte einmalig die Registrierungs-URL (privater Ballot-Link) einfügen.",
   "opentab.registrationUrl": "Registrierungs-URL",

@@ -1,5 +1,6 @@
 """Mittelmaß sync backend"""
 
+import asyncio
 import json
 import os
 import re
@@ -33,20 +34,23 @@ DB_PATH = os.environ.get("OPD_DB", "opd.sqlite3")
 ROOT = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(ROOT, "static")
 
-# Impressum fields come from the environment (see docker-compose.yml)
-IMPRESSUM_DEFAULTS = {
+# Fields of the Impressum and privacy pages come from the environment (see docker-compose.yml)
+LEGAL_DEFAULTS = {
     "IMPRESSUM_NAME": "[Vor- und Nachname bzw. Firmenname]",
     "IMPRESSUM_STREET": "[Straße und Hausnummer]",
     "IMPRESSUM_CITY": "[PLZ und Ort]",
     "IMPRESSUM_COUNTRY": "[Land]",
     "IMPRESSUM_EMAIL": "[E-Mail-Adresse]",
+    "PRIVACY_HOSTING": "[Hosting-Anbieter und Speicherdauer der Server-Logs]",
 }
 
 # Unambiguous characters only, since room codes get read aloud across a lecture hall
 ALPHABET = "ACDEFGHJKMNPQRTUVWXY34679"
 
-# Rooms are never closed explicitly, so their number is capped; everything else cascades off rooms
+# Rooms are never closed explicitly, so they expire and their number is capped; everything else cascades off rooms
 MAX_ROOMS = 5000
+# Days without use until a room is deleted; also stated on the privacy page
+ROOM_MAX_AGE_DAYS = 90
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS rooms (
@@ -54,7 +58,8 @@ CREATE TABLE IF NOT EXISTS rooms (
   motion        TEXT NOT NULL DEFAULT '',
   spread_open   INTEGER NOT NULL DEFAULT 0,
   free_speakers INTEGER NOT NULL DEFAULT 3,
-  created_at    REAL NOT NULL
+  created_at    REAL NOT NULL,
+  last_used_at  REAL NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS judges (
   id           TEXT PRIMARY KEY,
@@ -132,6 +137,7 @@ async def lifespan(app: FastAPI):
         "ALTER TABLE rooms ADD COLUMN timer_started_at REAL",
         "ALTER TABLE rooms ADD COLUMN timer_updated_at REAL NOT NULL DEFAULT 0",
         "ALTER TABLE rooms ADD COLUMN timer_updated_by TEXT",
+        "ALTER TABLE rooms ADD COLUMN last_used_at REAL NOT NULL DEFAULT 0",
         "ALTER TABLE offline_judges ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE scores ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0",
     ):
@@ -139,9 +145,34 @@ async def lifespan(app: FastAPI):
             con.execute(ddl)
         except sqlite3.OperationalError:
             pass  # Column already exists
+    # Rooms from before last_used_at existed: their latest known activity
+    con.execute(
+        """UPDATE rooms SET last_used_at = MAX(
+             created_at, timer_updated_at,
+             COALESCE((SELECT MAX(j.joined_at) FROM judges j WHERE j.room_code=rooms.code), 0),
+             COALESCE((SELECT MAX(s.updated_at) FROM scores s JOIN judges j ON j.id=s.judge_id
+                       WHERE j.room_code=rooms.code), 0)
+           ) WHERE last_used_at=0"""
+    )
     con.commit()
     con.close()
+    cleanup = asyncio.create_task(cleanup_daily())
     yield
+    cleanup.cancel()
+
+
+async def cleanup_daily() -> None:
+    """Delete expired rooms at startup and then once a day"""
+    while True:
+        con = db()
+        try:
+            delete_unused_rooms(con)
+            con.commit()
+        except sqlite3.Error as e:
+            print("room cleanup failed, retrying tomorrow:", e)
+        finally:
+            con.close()
+        await asyncio.sleep(24 * 60 * 60)
 
 
 app = FastAPI(title="OPD Jurierbogen", lifespan=lifespan)
@@ -174,12 +205,13 @@ class Hub:
         return [ws for ws, jid in room.items() if jid == judge_id]
 
     async def broadcast(
-        self, code: str, msg: dict, skip: Optional[WebSocket] = None
+        self, code: str, msg: dict, only: Optional[set[str]] = None
     ) -> None:
+        """Send to everyone in the room, or just to the judge ids in only"""
         payload = json.dumps(msg)
         dead = []
-        for ws in list(self.rooms.get(code, {})):
-            if ws is skip:
+        for ws, judge_id in list(self.rooms.get(code, {}).items()):
+            if only is not None and judge_id not in only:
                 continue
             try:
                 await ws.send_text(payload)
@@ -228,10 +260,12 @@ class SlidingWindowLimiter:
             del self.hits[key]
 
 
-# At most 300 API requests per client per minute
+# At most 300 API requests per minute, per judge inside a room and per IP otherwise (which also slows down guessing room codes)
 api_limiter = SlidingWindowLimiter(max_hits=300, window_seconds=60)
-# At most 10 room creations per client per 10 minutes
-room_create_limiter = SlidingWindowLimiter(max_hits=10, window_seconds=600)
+# Requests from inside rooms per IP: high, since a venue shares one, but capped, since tokens can be made up
+room_ip_limiter = SlidingWindowLimiter(max_hits=3000, window_seconds=60)
+# At most 60 room creations per IP per 10 minutes
+room_create_limiter = SlidingWindowLimiter(max_hits=60, window_seconds=600)
 
 
 def client_key(request: Request) -> str:
@@ -252,7 +286,15 @@ async def rate_limit(request: Request, call_next):
                 return JSONResponse(
                     {"detail": "too many rooms created, slow down"}, status_code=429
                 )
-        if not api_limiter.allow(key):
+        token = request.query_params.get("token")
+        # Joining needs no token, so adding one must not lift its limit
+        if token and path.startswith("/api/rooms/") and not path.endswith("/join"):
+            allowed = room_ip_limiter.allow(key) and api_limiter.allow(
+                "token:" + token[:64]
+            )
+        else:
+            allowed = api_limiter.allow(key)
+        if not allowed:
             return JSONResponse({"detail": "too many requests"}, status_code=429)
     return await call_next(request)
 
@@ -282,27 +324,52 @@ def new_code(con: sqlite3.Connection) -> str:
     raise HTTPException(500, "could not allocate a room code")
 
 
-def evict_oldest_rooms(con: sqlite3.Connection) -> None:
-    """Delete the oldest rooms beyond MAX_ROOMS; runs only on room creation"""
+def delete_unused_rooms(con: sqlite3.Connection) -> None:
+    """Delete rooms nobody used for ROOM_MAX_AGE_DAYS"""
+    con.execute(
+        "DELETE FROM rooms WHERE last_used_at<?",
+        (time.time() - ROOM_MAX_AGE_DAYS * 24 * 60 * 60,),
+    )
+
+
+def evict_excess_rooms(con: sqlite3.Connection) -> None:
+    """Delete the longest-unused rooms beyond MAX_ROOMS; runs only on room creation"""
     (count,) = con.execute("SELECT COUNT(*) FROM rooms").fetchone()
     if count <= MAX_ROOMS:
         return
     con.execute(
         """DELETE FROM rooms WHERE code IN (
-             SELECT code FROM rooms ORDER BY created_at ASC LIMIT ?
+             SELECT code FROM rooms ORDER BY last_used_at ASC LIMIT ?
            )""",
         (count - MAX_ROOMS,),
     )
 
 
 def auth(con: sqlite3.Connection, code: str, token: str) -> sqlite3.Row:
-    """Judge row for a token in this room, or 401"""
+    """Judge row for a token in this room, or 401; also marks the room as used"""
     row = con.execute(
-        "SELECT * FROM judges WHERE token=? AND room_code=?", (token, code)
+        """SELECT j.*, r.last_used_at FROM judges j JOIN rooms r ON r.code=j.room_code
+           WHERE j.token=? AND j.room_code=?""",
+        (token, code),
     ).fetchone()
     if not row:
         raise HTTPException(401, "unknown token for this room")
+    now = time.time()
+    # Hourly is precise enough and spares a write per request
+    if row["last_used_at"] < now - 3600:
+        con.execute("UPDATE rooms SET last_used_at=? WHERE code=?", (now, code))
+        con.commit()
     return row
+
+
+def score_viewers(con: sqlite3.Connection, code: str, owner: str = "") -> Optional[set[str]]:
+    """Judge ids who may see the owner's scores: None (everyone) once shared, else the chair and the owner"""
+    if con.execute("SELECT spread_open FROM rooms WHERE code=?", (code,)).fetchone()[0]:
+        return None
+    rows = con.execute(
+        "SELECT id FROM judges WHERE room_code=? AND is_chair=1", (code,)
+    ).fetchall()
+    return {owner, *(r["id"] for r in rows)}
 
 
 def judge_list(con: sqlite3.Connection, code: str) -> list[dict]:
@@ -427,8 +494,8 @@ async def create_room(body: CreateRoom):
         code = new_code(con)
         now = time.time()
         con.execute(
-            "INSERT INTO rooms (code, motion, created_at) VALUES (?,?,?)",
-            (code, body.motion.strip(), now),
+            "INSERT INTO rooms (code, motion, created_at, last_used_at) VALUES (?,?,?,?)",
+            (code, body.motion.strip(), now, now),
         )
         jid, token = secrets.token_urlsafe(9), secrets.token_urlsafe(24)
         con.execute(
@@ -436,7 +503,7 @@ async def create_room(body: CreateRoom):
                                    is_chair, joined_at) VALUES (?,?,?,?,?,1,?)""",
             (jid, code, body.client_id, token, body.name.strip(), now),
         )
-        evict_oldest_rooms(con)
+        evict_excess_rooms(con)
         con.commit()
         return {
             "code": code,
@@ -509,12 +576,14 @@ async def snapshot(code: str, token: str = Query(...)):
     try:
         me = auth(con, code, token)
         room = con.execute("SELECT * FROM rooms WHERE code=?", (code,)).fetchone()
-        # Hidden judges' scores are still sent; the client excludes them from aggregates
+        # Wings only get their own scores until the chair shares the dashboard
+        all_scores = bool(me["is_chair"] or room["spread_open"])
+        # Hidden judges' scores are sent too; the client excludes them from aggregates
         rows = con.execute(
             """SELECT s.judge_id, s.target, s.criterion, s.points, s.seq
                FROM scores s JOIN judges j ON j.id = s.judge_id
-               WHERE j.room_code=? AND NOT s.deleted""",
-            (code,),
+               WHERE j.room_code=? AND NOT s.deleted AND (? OR s.judge_id=?)""",
+            (code, all_scores, me["id"]),
         ).fetchall()
         deds = con.execute(
             "SELECT speaker_idx, level FROM deductions WHERE room_code=?", (code,)
@@ -529,8 +598,9 @@ async def snapshot(code: str, token: str = Query(...)):
         ).fetchall()
         offl_scores = con.execute(
             """SELECT os.offline_id, os.target, os.points FROM offline_scores os
-               JOIN offline_judges oj ON oj.id = os.offline_id WHERE oj.room_code=?""",
-            (code,),
+               JOIN offline_judges oj ON oj.id = os.offline_id
+               WHERE oj.room_code=? AND ?""",
+            (code, all_scores),
         ).fetchall()
         return {
             "code": code,
@@ -592,6 +662,7 @@ async def apply_patches(code: str, body: PatchBatch, token: str = Query(...)):
                     "judge_id": me["id"],
                     "patches": [p.model_dump() for p in applied],
                 },
+                only=score_viewers(con, code, me["id"]),
             )
         return {"applied": len(applied), "stale": stale, "server_time": now}
     finally:
@@ -822,6 +893,7 @@ async def set_offline_score(code: str, body: OfflineScoreSet, token: str = Query
                 "target": body.target,
                 "points": body.points,
             },
+            only=score_viewers(con, code),
         )
         return {"ok": True}
     finally:
@@ -1086,13 +1158,23 @@ async def healthz():
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+def legal_page(filename: str) -> HTMLResponse:
+    """A legal page with the operator's details filled in"""
+    with open(os.path.join(STATIC, filename), encoding="utf-8") as f:
+        html = f.read()
+    for key, default in LEGAL_DEFAULTS.items():
+        html = html.replace("{{" + key + "}}", os.environ.get(key) or default)
+    return HTMLResponse(html.replace("{{ROOM_MAX_AGE_DAYS}}", str(ROOM_MAX_AGE_DAYS)))
+
+
 @app.get("/impressum")
 async def impressum():
-    with open(os.path.join(STATIC, "impressum.html"), encoding="utf-8") as f:
-        html = f.read()
-    for key, default in IMPRESSUM_DEFAULTS.items():
-        html = html.replace("{{" + key + "}}", os.environ.get(key) or default)
-    return HTMLResponse(html)
+    return legal_page("impressum.html")
+
+
+@app.get("/datenschutz")
+async def privacy():
+    return legal_page("datenschutz.html")
 
 
 @app.get("/license")

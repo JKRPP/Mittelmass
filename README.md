@@ -167,6 +167,18 @@ confirmed. If another judge changed it in the meantime, their change wins. An
 unconfirmed timer change doesn't survive a reload.
 
 
+**Scores stay private until shared.** Wings only receive their own scores from
+the server until the chair shares the dashboard.
+
+**Rate limits** are 300 requests per minute per judge inside a room, so judges
+on one venue Wi-Fi don't block each other, and 300 per IP for joining and the
+lobby. See "Rate limiting" in `server.py`.
+
+**Rooms expire.** A room nobody has used for 90 days is deleted with everything
+in it (`ROOM_MAX_AGE_DAYS` in `server.py`, also stated on `/datenschutz`). A
+device that still has it open says so and keeps its own scores locally. Review
+`static/datenschutz.html` whenever what the server stores changes.
+
 ### Identity
 
 Judges are keyed on a client-generated UUID in `localStorage`, ensuring
@@ -175,7 +187,8 @@ double names don't overwrite each others scores.
 ### Data model
 
 ```
-rooms       (code PK, motion, spread_open, free_speakers, created_at, timer_*)
+rooms       (code PK, motion, spread_open, free_speakers, created_at, last_used_at,
+             timer_*)
 judges      (id PK, room_code, client_id, token, display_name, is_chair, hidden, joined_at)
 scores      (judge_id, target, criterion, points, seq, updated_at, deleted,
              PRIMARY KEY (judge_id, target, criterion))
@@ -200,7 +213,7 @@ Every text the app shows, including the rubric's names, is in
 `static/strings.de.js`, a flat list of `"key": "text"` pairs. `app.js` looks
 them up with `i18n(key, params)`, which fills `{placeholders}`; static texts in
 `index.html` use `data-i18n`, `data-i18n-title`, `data-i18n-placeholder` and
-`data-i18n-aria-label`. The Impressum page is not part of this.
+`data-i18n-aria-label`. The Impressum and privacy pages are not part of this.
 
 `static/strings.en.js` holds the English texts under the same keys; a missing key
 falls back to German. The language is a per-device setting (default German),
@@ -224,7 +237,7 @@ docker run -p 8000:8000 -v opd-data:/data opd
 Or with Docker Compose (recommended):
 
 copy `.env.example` to `.env` and fill in the
-Impressum fields (required by german law), then:
+Impressum and privacy notice fields (required by german law), then:
 
 ```bash
 docker compose up -d

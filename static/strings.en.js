@@ -160,6 +160,7 @@ var STRINGS_EN = {
 
   // Legal links
   "legal.imprint": "Imprint",
+  "legal.privacy": "Privacy",
   "legal.license": "License",
   "legal.licenseMit": "MIT License",
   "legal.github": "GitHub",
@@ -171,6 +172,7 @@ var STRINGS_EN = {
   "status.pending": "{n} pending",
   "status.offlinePending": "offline - {n} saved",
   "status.offline": "offline",
+  "status.roomGone": "Room deleted",
   "status.rejected": "The server refused a change. It was undone.",
 
   // Room menu and panel
@@ -186,6 +188,9 @@ var STRINGS_EN = {
   "room.copied": "Copied",
   "room.qrCode": "QR code",
   "room.qrAria": "QR code for {url}",
+  "room.goneTitle": "Room no longer exists",
+  "room.goneText":
+    "This room no longer exists on the server. Your points and notes stay on this device, but are no longer shared with others.",
   "room.onlineTitle": "Raum made into an online room.",
   "room.onlineText":
     "New code: {code}. Please share the link again so the other adjudicators can join.",
@@ -437,7 +442,7 @@ var STRINGS_EN = {
   "opentab.confirmRemove":
     "Disconnect {name} from this device? Your rooms are kept. You need your private link to connect again.",
   "opentab.intro":
-    "Connects directly to the tournament's OpenTab server. Login data is only saved locally in your browser.",
+    "Connects to the tournament's OpenTab server through our server. Login data is only saved locally in your browser.",
   "opentab.needRegistration":
     "Login data for this tournament not found. Please enter your registration URL (private ballot link) once; it will be saved in your browser.",
   "opentab.registrationUrl": "Registration URL",

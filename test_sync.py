@@ -213,6 +213,10 @@ with TestClient(server.app) as c:
     check("unknown room 404s", r.status_code == 404)
 
     # Websocket fan-out
+    def share(open_):
+        c.post(f"/api/rooms/{code}/spread_open?open={open_}&token={chair['token']}")
+
+    share(True)
     with c.websocket_connect(f"/ws/{code}?token={w1['token']}") as sock:
         sock.receive_json()  # Presence broadcast on connect
         patch(
@@ -226,10 +230,42 @@ with TestClient(server.app) as c:
                 msg = m
                 break
         check(
-            "wing receives chair's patch over ws",
+            "wing receives chair's patch over ws once shared",
             msg is not None and msg["patches"][0]["points"] == 8,
             msg,
         )
+
+    # Before sharing, wings only get their own scores
+    c.post(f"/api/rooms/{code}/offline-judges?token={chair['token']}", json={"id": "offx", "name": "X"})
+    with c.websocket_connect(f"/ws/{code}?token={w1['token']}") as sock:
+        sock.receive_json()
+        share(False)
+        patch(chair["token"], [{"target": "s3", "criterion": "urt", "points": 7, "seq": 21}])
+        c.post(
+            f"/api/rooms/{code}/offline-scores?token={chair['token']}",
+            json={"offline_id": "offx", "target": "s0", "points": 40},
+        )
+        patch(w1["token"], [{"target": "s3", "criterion": "urt", "points": 6, "seq": 900}])
+        got = []
+        while not got or got[-1].get("judge_id") != w1["judge_id"]:
+            got.append(sock.receive_json())
+        check(
+            "locked: wing gets only their own patches live",
+            [m["type"] for m in got] == ["spread_open", "patches"],
+            got,
+        )
+
+    def seen_by(tok):
+        s = c.get(f"/api/rooms/{code}/snapshot?token={tok}").json()
+        return {x["judge_id"] for x in s["scores"]}, len(s["offline_scores"])
+
+    everyone = seen_by(chair["token"])
+    check("chair always gets all scores", len(everyone[0]) >= 3 and everyone[1] == 1, everyone)
+    check("locked: wing snapshot has only own scores", seen_by(w1["token"]) == ({w1["judge_id"]}, 0))
+    share(True)
+    check("shared: wing snapshot has all scores", seen_by(w1["token"]) == everyone)
+    share(False)
+    c.delete(f"/api/rooms/{code}/offline-judges/offx?token={chair['token']}")
 
     from starlette.websockets import WebSocketDisconnect
 
@@ -424,6 +460,77 @@ with TestClient(server.app) as c:
             ("POST", "/api/register", None),
         ],
         seen,
+    )
+
+    # Judges behind one IP have separate limits; joining stays limited per IP, even with a made-up token
+    real_limiters = server.api_limiter, server.room_ip_limiter
+    server.api_limiter = server.SlidingWindowLimiter(max_hits=2, window_seconds=60)
+    server.room_ip_limiter = server.SlidingWindowLimiter(max_hits=5, window_seconds=60)
+    try:
+        def snap_status(tok):
+            return c.get(f"/api/rooms/{code}/snapshot?token={tok}").status_code
+
+        per_judge = [snap_status(t) for t in (chair["token"],) * 3 + (w1["token"],)]
+        check("rate limit counts per judge", per_judge == [200, 200, 429, 200], per_judge)
+        capped = [snap_status(f"fake{i}") for i in range(2)]
+        check("made-up tokens hit the per-IP cap", capped == [401, 429], capped)
+        joins = [
+            c.post(f"/api/rooms/ZZZZ/join?token=fake{i}", json={"name": "A", "client_id": "client-guess"}).status_code
+            for i in range(3)
+        ]
+        check("a token doesn't lift the join limit", joins == [404, 404, 429], joins)
+    finally:
+        server.api_limiter, server.room_ip_limiter = real_limiters
+
+    # Rooms expire once unused for ROOM_MAX_AGE_DAYS; any request from inside counts as use
+    def new_room(days_unused):
+        r = c.post("/api/rooms", json={"name": "Old", "client_id": "client-old-0001"}).json()
+        con = server.db()
+        con.execute(
+            "UPDATE rooms SET last_used_at=? WHERE code=?",
+            (time.time() - days_unused * 86400, r["code"]),
+        )
+        con.commit()
+        con.close()
+        return r
+
+    def status(room):
+        return c.get(f"/api/rooms/{room['code']}/snapshot?token={room['token']}").status_code
+
+    def run_on_db(fn):
+        con = server.db()
+        fn(con)
+        con.commit()
+        left = con.execute("SELECT COUNT(*) FROM judges WHERE display_name='Old'").fetchone()[0]
+        con.close()
+        return left
+
+    limit = server.ROOM_MAX_AGE_DAYS
+    expired, reopened, recent = new_room(limit + 1), new_room(limit + 1), new_room(limit - 1)
+    status(reopened)
+    left = run_on_db(server.delete_unused_rooms)
+    check(
+        "only rooms unused for too long expire",
+        [status(expired), status(reopened), status(recent)] == [401, 200, 200] and left == 2,
+        left,
+    )
+    stale = new_room(5)
+    con = server.db()
+    (rooms,) = con.execute("SELECT COUNT(*) FROM rooms").fetchone()
+    con.close()
+    old_max, server.MAX_ROOMS = server.MAX_ROOMS, rooms - 1
+    try:
+        run_on_db(server.evict_excess_rooms)
+    finally:
+        server.MAX_ROOMS = old_max
+    check(
+        "room cap removes the longest unused first",
+        status(stale) == 401 and status(chair) == 200,
+    )
+    page = c.get("/datenschutz")
+    check(
+        "privacy page states the retention and has no unfilled fields",
+        page.status_code == 200 and f"{limit} Tage" in page.text and "{{" not in page.text,
     )
 
     # Rate limiter enforces its cap and prunes idle keys

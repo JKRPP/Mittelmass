@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="de" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Datenschutz — Mittelmaß 2.0</title>
+    <link rel="icon" type="image/png" href="/static/favicon.png" />
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <div class="wrap" style="padding: 14px 12px 40px">
+      <div class="card">
+        <h1 style="font-size: 20px; margin: 0 0 4px">Datenschutzerklärung</h1>
+
+        <h2>Verantwortlich</h2>
+        <p>
+          {{IMPRESSUM_NAME}}<br />
+          {{IMPRESSUM_STREET}}<br />
+          {{IMPRESSUM_CITY}}<br />
+          {{IMPRESSUM_COUNTRY}}<br />
+          E-Mail: {{IMPRESSUM_EMAIL}}
+        </p>
+
+        <h2>Was auf dem Server gespeichert wird</h2>
+        <p>
+          Damit mehrere Jurierende eine Debatte gemeinsam bewerten können,
+          speichert der Server für jeden Raum:
+        </p>
+        <ul>
+          <li>die Namen, unter denen Jurierende beitreten</li>
+          <li>Namen und Punkte von Jurierenden, die der Chair selbst einträgt</li>
+          <li>eine zufällige Kennung des Browsers, damit du nach einer Unterbrechung weitermachen kannst</li>
+          <li>Punkte, Abzüge, Ausschlüsse aus der Wertung, Einstellungen des Raums und Zeitpunkte der Änderungen</li>
+        </ul>
+        <p>
+          Namen der Jurierenden sehen alle im Raum. Die Punkte sieht zunächst nur
+          der Chair, nach seiner Freigabe alle Jurierenden im Raum. Du musst
+          nicht deinen vollen Namen angeben.
+        </p>
+
+        <h2>Wie lange</h2>
+        <p>
+          Räume werden mit allen Daten gelöscht, wenn sie {{ROOM_MAX_AGE_DAYS}} Tage
+          lang nicht benutzt wurden. Auf Anfrage per E-Mail löschen wir einen
+          Raum auch früher.
+        </p>
+
+        <h2>Was nur auf deinem Gerät bleibt</h2>
+        <p>
+          Eingetragene Namen der Redenden, Notizen, Einstellungen und die
+          Zugangsdaten für OpenTab speichert die App nur in deinem Browser. Auch
+          deine eigenen Punkte und die Liste deiner letzten Räume liegen dort,
+          damit die App ohne Verbindung funktioniert. Du kannst alles über die
+          Einstellungen deines Browsers löschen. Die App verwendet keine Cookies,
+          keine Werbung und keine Analysedienste.
+        </p>
+
+        <h2>Server-Logs und IP-Adressen</h2>
+        <p>
+          Beim Aufruf der App wird technisch bedingt deine IP-Adresse
+          verarbeitet. Der Server nutzt sie außerdem kurzzeitig im
+          Arbeitsspeicher, um übermäßig viele Anfragen abzuwehren. Hosting und
+          Logs: {{PRIVACY_HOSTING}}
+        </p>
+
+        <h2>OpenTab</h2>
+        <p>
+          Nur wenn du die App mit OpenTab verbindest, leitet unser Server deine
+          Anfragen samt Zugangsdaten an den OpenTab-Server des Turniers weiter,
+          ohne sie zu speichern. Das gilt auch für das Ballot mit den Punkten der
+          Jurierenden, wenn der Chair es absendet. Für die Verarbeitung dort ist
+          der Betreiber des OpenTab-Servers verantwortlich.
+        </p>
+
+        <h2>Rechtsgrundlage</h2>
+        <p>
+          Wir verarbeiten die Daten, um die App bereitzustellen und sicher zu
+          betreiben (berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO). Die
+          Speicherung auf deinem Gerät ist für die Funktion der App erforderlich
+          (§ 25 Abs. 2 Nr. 2 TDDDG).
+        </p>
+
+        <h2>Deine Rechte</h2>
+        <p>
+          Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung
+          der Verarbeitung und Datenübertragbarkeit, soweit die gesetzlichen
+          Voraussetzungen vorliegen. Du kannst der Verarbeitung aus Gründen
+          widersprechen, die sich aus deiner besonderen Situation ergeben. Eine
+          E-Mail an die oben genannte Adresse genügt. Außerdem kannst du dich
+          bei einer Datenschutz-Aufsichtsbehörde beschweren.
+        </p>
+
+        <hr class="sep" />
+        <a class="legallink" href="/">&larr; Zurück zur App</a>
+      </div>
+    </div>
+  </body>
+</html>

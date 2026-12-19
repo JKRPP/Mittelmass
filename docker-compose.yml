@@ -9,6 +9,7 @@ services:
       IMPRESSUM_CITY: ${IMPRESSUM_CITY:-}
       IMPRESSUM_COUNTRY: ${IMPRESSUM_COUNTRY:-}
       IMPRESSUM_EMAIL: ${IMPRESSUM_EMAIL:-}
+      PRIVACY_HOSTING: ${PRIVACY_HOSTING:-}
     volumes:
       - opd_data:/data
     restart: unless-stopped

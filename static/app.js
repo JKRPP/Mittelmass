@@ -1055,6 +1055,15 @@ function fetchWithTimeout(url, opts) {
 function isRejected(r) {
   return [400, 403, 404, 422].indexOf(r.status) !== -1;
 }
+// Stops syncing once the server no longer knows the room (deleted, or its code reused); everything entered stays on the device
+function checkRoomGone(r, session) {
+  if (r.status !== 401 || ME !== session || ME.gone) return;
+  ME.gone = true;
+  if (ws) ws.close();
+  online = false;
+  paintBar();
+  openInfoModal(i18n("room.goneTitle"), i18n("room.goneText"));
+}
 // A refused change is already applied here, so say so and go back to the server's state
 function handleRejected() {
   openInfoModal(null, i18n("status.rejected"));
@@ -1062,7 +1071,7 @@ function handleRejected() {
 }
 // Pushes queued score writes to the server
 function flush() {
-  if (!ME) return;
+  if (!ME || ME.gone) return;
   flushRoomOps();
   flushTimerState();
   var keys = Object.keys(queue);
@@ -1077,6 +1086,7 @@ function flush() {
   var batch = keys.slice(0, 200).map(function (k) {
     return queue[k];
   });
+  var session = ME;
   fetch(
     "/api/rooms/" + ME.code + "/patches?token=" + encodeURIComponent(ME.token),
     {
@@ -1086,6 +1096,7 @@ function flush() {
     },
   )
     .then(function (r) {
+      checkRoomGone(r, session);
       if (!r.ok) throw new Error("http " + r.status);
       return r.json();
     })
@@ -1392,7 +1403,8 @@ function timerActionRequest(action, extra) {
 }
 // Pushes the complete timer state rather than the action, so a retry can't apply twice or start the clock late
 function flushTimerState() {
-  if (!ME || ME.pendingCreate || !timerUnsent || timerInFlight) return;
+  if (!ME || ME.pendingCreate || ME.gone || !timerUnsent || timerInFlight)
+    return;
   var session = ME;
   var rev = timerRev;
   var elapsed = timerElapsedMs();
@@ -1413,6 +1425,7 @@ function flushTimerState() {
     },
   )
     .then(function (r) {
+      checkRoomGone(r, session);
       if (isRejected(r)) return null;
       if (!r.ok) throw new Error("http " + r.status);
       return r.json();
@@ -1825,7 +1838,7 @@ function paintTimer() {
 
 function connect() {
   if (!ME) return;
-  if (ME.pendingCreate) return; // Offline room, nothing to connect to yet
+  if (ME.pendingCreate || ME.gone) return; // Nothing to connect to
   if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
   var proto = location.protocol === "https:" ? "wss" : "ws";
   try {
@@ -1843,7 +1856,9 @@ function connect() {
     return;
   }
 
+  var opened = false;
   ws.onopen = function () {
+    opened = true;
     wsTries = 0;
     online = true;
     paintBar();
@@ -1908,6 +1923,7 @@ function connect() {
       spreadOpen = m.open;
       applyRoomOps(roomQueue);
       updateChairTab();
+      if (!ME.is_chair) resync(); // The server sends wings the others' scores only while shared
       if (view === "chair" || isDesktopWidth()) render();
     } else if (m.type === "free_speakers") {
       freeSpeakerCount = m.count;
@@ -1923,6 +1939,7 @@ function connect() {
   ws.onclose = function () {
     online = false;
     paintBar();
+    if (!opened) resync(); // A refused socket gives no reason, but the snapshot tells whether the room is gone
     scheduleReconnect();
   };
   ws.onerror = function () {
@@ -1953,16 +1970,19 @@ function scheduleReconnect() {
 // Reloads the full room snapshot from the server
 function resync() {
   if (!ME) return;
-  if (ME.pendingCreate) return; // Offline room, nothing to sync with yet
+  if (ME.pendingCreate || ME.gone) return; // Nothing to sync with
+  var session = ME;
   var ackedBefore = roomAcked.length;
   fetch(
     "/api/rooms/" + ME.code + "/snapshot?token=" + encodeURIComponent(ME.token),
   )
     .then(function (r) {
+      checkRoomGone(r, session);
       if (!r.ok) throw new Error(r.status);
       return r.json();
     })
     .then(function (s) {
+      if (ME !== session) return; // Left the room meanwhile
       peers = {};
       s.judges.forEach(function (j) {
         peers[j.id] = j;
@@ -2157,13 +2177,15 @@ function roomOpRequest(op) {
 }
 // Pushes queued changes one at a time, since a score needs its judge to exist on the server
 function flushRoomOps() {
-  if (!ME || ME.pendingCreate || roomInFlight || !roomQueue.length)
+  if (!ME || ME.pendingCreate || ME.gone || roomInFlight || !roomQueue.length)
     return;
+  var session = ME;
   var op = roomQueue[0];
   roomInFlight = op;
   var req = roomOpRequest(op);
   fetchWithTimeout(req.url, req.opts)
     .then(function (r) {
+      checkRoomGone(r, session);
       var rejected = isRejected(r);
       if (!r.ok && !rejected) throw new Error("http " + r.status);
       if (roomInFlight !== op) return; // Left the room meanwhile
@@ -2457,13 +2479,15 @@ function paintBar() {
   s.textContent =
     ME && ME.pendingCreate
       ? i18n("status.offlineRoom")
-      : online
-        ? showPending
-          ? i18n("status.pending", { n: pending })
-          : ""
-        : pending
-          ? i18n("status.offlinePending", { n: pending })
-          : i18n("status.offline");
+      : ME && ME.gone
+        ? i18n("status.roomGone")
+        : online
+          ? showPending
+            ? i18n("status.pending", { n: pending })
+            : ""
+          : pending
+            ? i18n("status.offlinePending", { n: pending })
+            : i18n("status.offline");
   document.getElementById("menuBtnLabel").textContent = ME
     ? i18n("room.menuLabel", { code: ME.code })
     : "";
@@ -5042,6 +5066,7 @@ function buildInfoSection() {
   var links = el("div", "settingslinks");
   [
     [i18n("legal.imprint"), "/impressum"],
+    [i18n("legal.privacy"), "/datenschutz"],
     [i18n("legal.license"), "/license"],
     [i18n("legal.github"), "https://github.com/JKRPP/Mittelmass"],
   ].forEach(function (l) {
@@ -9383,6 +9408,7 @@ function renderMenuBody() {
   var links = el("div", "roomsec menulinks");
   [
     [i18n("legal.imprint"), "/impressum"],
+    [i18n("legal.privacy"), "/datenschutz"],
     [i18n("legal.license"), "/license"],
   ].forEach(function (l) {
     var a = el("a", "legallink", l[0]);
