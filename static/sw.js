@@ -1,6 +1,8 @@
-var CACHE = "mittelmass-v3";
+var CACHE = "mittelmass-v4";
 var SHELL = [
   "/static/index.html",
+  "/static/strings.de.js",
+  "/static/strings.en.js",
   "/static/app.js",
   "/static/vendor/qrcode.js",
   "/static/style.css",

@@ -18,7 +18,7 @@
       <section id="v-lobby">
         <!-- Title and figure centred above the entry card and recent-rooms table -->
         <div class="lobbyhero">
-          <h1 id="lobbyTitle">Mittelmaß 2.0</h1>
+          <h1 id="lobbyTitle" data-i18n="app.name"></h1>
           <svg class="signguy" viewBox="20 10 180 260" aria-hidden="true">
             <g id="layer1">
               <path
@@ -124,67 +124,53 @@
         </div>
         <!-- Shared heading over the entry card and the recent-rooms table (side by side on desktop) -->
         <div class="lobbymain">
-        <h2 class="lobbyhead">Raum beitreten</h2>
+        <h2 class="lobbyhead" data-i18n="lobby.join"></h2>
         <!-- Mobile only, and only with recent rooms: one pane at a time instead of stacking them -->
         <div class="dashtabs lobbytabs" id="lobbyTabs">
-          <button type="button" data-lt="new" aria-pressed="true">
-            Neuer Raum
-          </button>
-          <button type="button" data-lt="recent" aria-pressed="false">
-            Vorherige Räume
-          </button>
+          <button type="button" data-lt="new" aria-pressed="true" data-i18n="lobby.tabNew"></button>
+          <button type="button" data-lt="recent" aria-pressed="false" data-i18n="lobby.tabRecent"></button>
         </div>
         <div class="lobbyrow">
         <div class="card lobbycard">
           <div id="lobbyJoin" class="hide">
-            <p class="note" style="margin-top: 0">
-              Du trittst Raum <b id="lobbyCode"></b> bei.
-            </p>
+            <!-- Filled with the room code by app.js -->
+            <p class="note" id="lobbyJoining" style="margin-top: 0"></p>
           </div>
-          <label class="sub" for="nm" style="display: block; margin: 10px 0 6px"
-            >Dein Name</label
-          >
+          <label class="sub" for="nm" style="display: block; margin: 10px 0 6px" data-i18n="lobby.yourName"></label>
           <input
             type="text"
             id="nm"
             autocomplete="name"
             enterkeyhint="go"
-            placeholder="Dein Name"
+            data-i18n-placeholder="lobby.yourName"
           />
           <div id="lobbyCreate">
             <label
               class="sub"
               for="rc"
               style="display: block; margin-bottom: 6px"
-              >Raumcode</label
-            >
+              data-i18n="lobby.roomCode"
+            ></label>
             <input
               type="text"
               id="rc"
               autocapitalize="characters"
               autocomplete="off"
               maxlength="4"
-              placeholder="z. B. K7QM"
+              data-i18n-placeholder="lobby.roomCodeExample"
               style="letter-spacing: 0.14em"
             />
-            <button class="btn" id="btnJoinCode">Beitreten</button>
-            <button class="btn ghost" id="btnCreate">
-              Neuen Raum erstellen
-            </button>
+            <button class="btn" id="btnJoinCode" data-i18n="lobby.joinButton"></button>
+            <button class="btn ghost" id="btnCreate" data-i18n="lobby.createButton"></button>
           </div>
-          <button class="btn hide" id="btnJoin">Beitreten</button>
-          <button class="btn ghost hide" id="btnInstall">
-            Als App installieren
-          </button>
-          <p class="note hide" id="installNote">
-            Öffne das Browsermenü und wähle "Zum Startbildschirm hinzufügen"
-            bzw. "App installieren".
-          </p>
+          <button class="btn hide" id="btnJoin" data-i18n="lobby.joinButton"></button>
+          <button class="btn ghost hide" id="btnInstall" data-i18n="lobby.install"></button>
+          <p class="note hide" id="installNote" data-i18n="lobby.installNote"></p>
           <div class="err" id="lobbyErr"></div>
         </div>
         <!-- Recent rooms as a table; beside the card on desktop (lobby-mode), below it on mobile -->
         <div id="lobbyRecent" class="lobbyrecent hide">
-          <div class="sub lobbyrecentlbl">Zuletzt beigetreten</div>
+          <div class="sub lobbyrecentlbl" data-i18n="lobby.recentHeading"></div>
           <div id="lobbyRecentList" class="lobbyrecentscroll"></div>
         </div>
         </div>
@@ -196,18 +182,16 @@
             href="/impressum"
             target="_blank"
             rel="noopener"
-            >Impressum</a
-          >
-          <a class="legallink" href="/license" target="_blank" rel="noopener"
-            >MIT - Lizenz</a
-          >
+            data-i18n="legal.imprint"
+          ></a>
+          <a class="legallink" href="/license" target="_blank" rel="noopener" data-i18n="legal.licenseMit"></a>
           <a
             class="legallink"
             href="https://github.com/JKRPP/Mittelmass"
             target="_blank"
             rel="noopener"
-            >GitHub</a
-          >
+            data-i18n="legal.github"
+          ></a>
         </footer>
       </section>
 
@@ -216,78 +200,78 @@
         <div class="viewport" id="viewport">
           <div class="bar">
             <span class="dot" id="cdot"></span>
-            <span id="cstate">verbinde …</span>
+            <span id="cstate" data-i18n="status.connecting"></span>
             <div
               class="timerwidget hide"
               id="timerWidget"
               role="button"
               tabindex="-1"
-              title="Timer öffnen/schließen (Alt+T)"
+              data-i18n-title="timer.toggleTip"
             ></div>
             <div class="dashnav hide" id="dashNav">
               <button
                 data-dv="namen"
                 aria-pressed="true"
                 tabindex="-1"
-                title="Namen eingeben (lokal) und Status der Jurierenden ändern"
+                data-i18n-title="nav.namesTip"
               >
-                <span class="navlabel">Namen</span>
+                <span class="navlabel" data-i18n="nav.names"></span>
               </button>
               <button
                 data-dv="blatt"
                 aria-pressed="false"
                 tabindex="-1"
-                title="Notizen und Punkte für Einzelreden (digitaler Jurierbogen)"
+                data-i18n-title="nav.speechesTip"
               >
-                <span class="navlabel">Einzelreden</span>
+                <span class="navlabel" data-i18n="nav.speeches"></span>
               </button>
               <button
                 data-dv="teampoints"
                 aria-pressed="false"
                 tabindex="-1"
-                title="Notizen und Punkte für Teampunkte (digitaler Jurierbogen)"
+                data-i18n-title="nav.teamPointsTip"
               >
-                <span class="navlabel">Teampunkte</span>
+                <span class="navlabel" data-i18n="common.teamPoints"></span>
               </button>
               <button
                 data-dv="notes"
                 aria-pressed="false"
                 tabindex="-1"
-                title="Allgemeine Notizen zu Regierung und Opposition"
+                data-i18n-title="nav.notesTip"
               >
-                <span class="navlabel">Allgemeine Notizen</span>
+                <span class="navlabel" data-i18n="nav.notes"></span>
               </button>
               <button
                 data-dv="schnell"
                 aria-pressed="false"
                 tabindex="-1"
-                title="Übersicht über deine Punkte und Eingaberaster"
+                data-i18n-title="nav.allScoresTip"
               >
-                <span class="navlabel">Komplette Wertung</span>
+                <span class="navlabel" data-i18n="nav.allScores"></span>
               </button>
               <button
                 data-dv="dashboard"
                 aria-pressed="false"
                 tabindex="-1"
-                title="Übersicht über Spreads und Status von Jurierenden"
+                data-i18n-title="nav.dashboardTip"
               >
-                <span class="navlabel">Dashboard</span>
+                <span class="navlabel" data-i18n="nav.dashboard"></span>
               </button>
               <button
                 data-dv="offline"
                 aria-pressed="false"
                 tabindex="-1"
-                title="Punktesummen für Jurierende verwalten, die die App nicht nutzen"
+                data-i18n-title="nav.offlineTip"
               >
-                <span class="navlabel">Offline-Jurierende</span>
+                <span class="navlabel" data-i18n="offline.title"></span>
               </button>
               <button
                 data-dv="opentab"
                 aria-pressed="false"
                 tabindex="-1"
-                title="Notizen exportieren; Chair: Namen aus OpenTab übernehmen und Ballot an OpenTab übermitteln"
+                data-i18n-title="nav.exportTip"
               >
-                <span class="navlabel">Export</span>
+                <span class="navlabel" data-i18n="nav.export"></span>
               </button>
             </div>
             <span class="sp"></span>
@@ -299,13 +283,13 @@
               aria-pressed="false"
               tabindex="-1"
             >
-              <span class="navlabel">Einstellungen / Infos</span>
+              <span class="navlabel" data-i18n="nav.settings"></span>
             </button>
             <!-- Mobile Raum tab, settings icon appended by initDashNavIcons, label set by paintBar -->
             <button
               class="menubtn"
               id="menuBtn"
-              aria-label="Raum und Einstellungen"
+              data-i18n-aria-label="room.menuAria"
               aria-haspopup="true"
               aria-expanded="false"
               tabindex="-1"
@@ -341,25 +325,25 @@
                   aria-expanded="false"
                   aria-controls="deduOpts"
                 >
-                  <span>Abzüge</span
+                  <span data-i18n="deduction.title"></span
                   ><span class="dedstate" id="deduState"></span
                   ><span class="dedchev" aria-hidden="true">&#9662;</span>
                 </button>
                 <div class="dedopts hide" id="deduOpts">
-                  <button class="dedopt" data-lvl="">Keiner</button>
-                  <button class="dedopt" data-lvl="small">Klein (−3)</button>
-                  <button class="dedopt" data-lvl="big">Groß (−15)</button>
+                  <button class="dedopt" data-lvl="" data-i18n="deduction.none"></button>
+                  <button class="dedopt" data-lvl="small" data-i18n="deduction.small"></button>
+                  <button class="dedopt" data-lvl="big" data-i18n="deduction.big"></button>
                 </div>
               </div>
               <div class="sum">
-                <span>Gesamtpunkte</span
+                <span data-i18n="common.totalPoints"></span
                 ><span
                   ><b id="spkTot">0</b> <b id="spkDed" class="dedbadge hide"></b
                 ></span>
               </div>
               <div class="exclrow">
                 <button class="exclbtn" id="exclBtn"></button>
-                <button class="undo hide" id="undoBtn">Rückgängig</button>
+                <button class="undo hide" id="undoBtn" data-i18n="common.undo"></button>
               </div>
             </div>
           </section>
@@ -373,19 +357,19 @@
               </div>
               <div id="tcrits"></div>
               <div class="sum">
-                <span>Teampunkte</span
+                <span data-i18n="common.teamPoints"></span
                 ><span><b id="tmTot">0</b> / <span id="tmMax"></span></span>
               </div>
               <div class="exclrow">
                 <button class="exclbtn" id="texclBtn"></button>
-                <button class="undo hide" id="tundoBtn">Rückgängig</button>
+                <button class="undo hide" id="tundoBtn" data-i18n="common.undo"></button>
               </div>
             </div>
           </section>
 
           <section id="v-matrix" class="hide">
             <div class="card">
-              <h2>Meine Wertung</h2>
+              <h2 data-i18n="entry.myScores"></h2>
               <div id="matrix"></div>
             </div>
           </section>
@@ -420,7 +404,7 @@
                   d="M5.6 7.6Q6.85 5.9 8.1 7.3T10.6 7.2T13.1 7.1T15.7 7.5"
                 />
               </svg>
-              Namen
+              <span data-i18n="nav.names"></span>
             </button>
             <button data-t="sheet" aria-pressed="false">
               <svg class="tabicon" viewBox="0 0 20 20" aria-hidden="true">
@@ -431,7 +415,7 @@
                 <path d="M6.8 11H10.2C12.8 11 15.6 10 17 7.9" />
                 <path d="M4.85 19.1L4.9 14.5L15.9 14.6L16.1 19.1" />
               </svg>
-              Reden
+              <span data-i18n="common.speeches"></span>
             </button>
             <button data-t="team" aria-pressed="false">
               <svg class="tabicon" viewBox="0 0 20 20" aria-hidden="true">
@@ -449,7 +433,7 @@
                 />
                 <path class="heavy" d="M1.3 18.9V16.4L18.8 16.2V18.9" />
               </svg>
-              Team
+              <span data-i18n="common.team"></span>
             </button>
             <button data-t="matrix" aria-pressed="false">
               <svg class="tabicon" viewBox="0 0 20 20" aria-hidden="true">
@@ -457,7 +441,7 @@
                   d="M15 2.6Q9 2.9 5.1 3.6Q4.4 3.9 4.9 4.9Q6.6 8.2 10.5 10.6Q10.6 11.1 9.6 11.2Q6.6 12.2 3.8 13.6Q3.4 14.1 4 14.4Q8.6 16.8 14.8 17.1"
                 />
               </svg>
-              Übersicht
+              <span data-i18n="nav.overview"></span>
             </button>
             <button data-t="chair" aria-pressed="false" id="tabChair">
               <svg class="tabicon" viewBox="0 0 20 20" aria-hidden="true">
@@ -469,7 +453,7 @@
                 <path d="M9.75 6.4L11.4 5L15 7.6L13.4 9.4Z" />
                 <path d="M11.7 19.1L11.75 13.8L18.6 13.8Q18.3 16 17.9 19.1" />
               </svg>
-              <span id="tabChairLabel">Chair</span>
+              <span id="tabChairLabel" data-i18n="role.chair"></span>
             </button>
             <button
               data-t="offlinem"
@@ -477,7 +461,7 @@
               id="tabOffline"
               class="hide"
             >
-              Offline
+              <span data-i18n="common.offline"></span>
             </button>
           </nav>
         </div>
@@ -590,6 +574,147 @@
               d="M5.2 2.1L6.4 1.75Q5.3 4 5.6 6.4Q6.1 8.2 7.5 9.3C9.5 11.5 12 12.3 15 12.9L18.5 13.3"
             />
           </svg>
+          <!-- German.png: German, Austrian and Swiss flags in their own colours, outlines in the theme's -->
+          <svg
+            class="tabicon"
+            data-icon="set-lang-de"
+            viewBox="0 0 20 20"
+            aria-hidden="true"
+          >
+            <path
+              d="M0.86 12.35Q6.81 12.3 12.65 12.51Q12.76 15.22 12.65 17.87Q6.81 17.6 0.86 17.76Q0.97 15.06 0.86 12.35Z"
+              fill="#ff0000"
+              stroke="none"
+            />
+            <path
+              d="M6.54 13.7L6.43 16.3M5.08 15L8.11 15"
+              stroke="#ffffff"
+              stroke-width="0.87"
+              stroke-linecap="round"
+            />
+            <path
+              d="M0.86 12.35Q6.81 12.3 12.65 12.51Q12.76 15.22 12.65 17.87Q6.81 17.6 0.86 17.76Q0.97 15.06 0.86 12.35Z"
+            />
+            <path
+              d="M7.62 7.54Q13.57 7.54 19.3 7.97Q19.25 10.89 18.98 13.7Q13.3 13.38 7.51 12.95Q7.68 10.24 7.62 7.54Z"
+              fill="#ffffff"
+              stroke="none"
+            />
+            <path
+              d="M7.62 7.54Q13.57 7.54 19.3 7.97L19.19 9.97Q13.3 9 7.62 9.11Z"
+              fill="#ff0000"
+              stroke="none"
+            />
+            <path
+              d="M7.57 11.27Q13.3 11.32 19.08 11.76L18.98 13.7Q13.3 13.38 7.51 12.95Z"
+              fill="#ff0000"
+              stroke="none"
+            />
+            <path
+              d="M7.62 7.54Q13.57 7.54 19.3 7.97Q19.25 10.89 18.98 13.7Q13.3 13.38 7.51 12.95Q7.68 10.24 7.62 7.54Z"
+            />
+            <path
+              d="M1.4 2.19Q6.43 2.13 11.46 2.51Q11.41 5.21 11.19 7.86Q6 7.76 0.7 7.81Q1.19 4.94 1.4 2.19Z"
+              fill="#ff0000"
+              stroke="none"
+            />
+            <path
+              d="M1.4 2.19Q6.43 2.13 11.46 2.51L11.35 4.57Q6.27 3.86 1.19 3.97Z"
+              fill="#000000"
+              stroke="none"
+            />
+            <path
+              d="M0.92 6.03Q6.27 6.35 11.24 6.3L11.19 7.86Q6 7.76 0.7 7.81Z"
+              fill="#ff9900"
+              stroke="none"
+            />
+            <path
+              d="M1.4 2.19Q6.43 2.13 11.46 2.51Q11.41 5.21 11.19 7.86Q6 7.76 0.7 7.81Q1.19 4.94 1.4 2.19Z"
+            />
+          </svg>
+          <!-- English.png: Irish, British and US flags, drawn the same way -->
+          <svg
+            class="tabicon"
+            data-icon="set-lang-en"
+            viewBox="0 0 20 20"
+            aria-hidden="true"
+          >
+            <path
+              d="M0.7 11.64Q7.72 11.81 14.33 11.52Q15.15 15.21 15.97 18.48Q8.89 18.13 1.81 18.83Q1.4 15.21 0.7 11.64Z"
+              fill="#ffffff"
+              stroke="none"
+            />
+            <path
+              d="M7.43 13.92L14.68 13.92M2.05 15.32L15.03 14.97M2.16 16.61L15.38 16.26M2.34 17.9L15.73 17.49"
+              stroke="#ff0000"
+              stroke-width="0.7"
+              stroke-linecap="butt"
+            />
+            <path
+              d="M0.88 11.81L7.84 11.81L7.84 14.62L1.46 14.91Z"
+              fill="#0020a8"
+              stroke="none"
+            />
+            <path
+              d="M2.16 12.4L2.17 12.4M3.45 12.4L3.45 12.4M4.74 12.4L4.74 12.4M2.75 13.22L2.75 13.22M4.03 13.22L4.04 13.22M5.32 13.22L5.33 13.22M2.4 14.04L2.4 14.04M3.68 14.04L3.69 14.04M4.97 14.04L4.98 14.04"
+              stroke="#ffffff"
+              stroke-width="0.41"
+              stroke-linecap="round"
+            />
+            <path
+              d="M0.7 11.64Q7.72 11.81 14.33 11.52Q15.15 15.21 15.97 18.48Q8.89 18.13 1.81 18.83Q1.4 15.21 0.7 11.64Z"
+            />
+            <path
+              d="M7.19 6.26Q12.98 6.2 18.6 5.91Q18.66 9.94 18.89 13.92Q12.69 13.16 6.61 12.69Q7.02 9.36 7.19 6.26Z"
+              fill="#000cb8"
+              stroke="none"
+            />
+            <path
+              d="M7.43 6.72L18.66 13.57M18.54 6.26L6.84 12.4"
+              stroke="#ffffff"
+              stroke-width="1.4"
+              stroke-linecap="butt"
+            />
+            <path
+              d="M12.75 6.26L12.4 13.28M6.96 9.53L18.72 9.88"
+              stroke="#ffffff"
+              stroke-width="1.64"
+              stroke-linecap="butt"
+            />
+            <path
+              d="M7.43 6.72L18.66 13.57M18.54 6.26L6.84 12.4"
+              stroke="#ff0000"
+              stroke-width="0.64"
+              stroke-linecap="butt"
+            />
+            <path
+              d="M12.75 6.26L12.4 13.28M6.96 9.53L18.72 9.88"
+              stroke="#ff0000"
+              stroke-width="0.88"
+              stroke-linecap="butt"
+            />
+            <path
+              d="M7.19 6.26Q12.98 6.2 18.6 5.91Q18.66 9.94 18.89 13.92Q12.69 13.16 6.61 12.69Q7.02 9.36 7.19 6.26Z"
+            />
+            <path
+              d="M1.17 1.17Q6.55 1.05 11.99 1.23Q12.11 4.38 11.87 7.43Q6.55 7.37 1.17 7.08Q0.99 4.09 1.17 1.17Z"
+              fill="#ffffff"
+              stroke="none"
+            />
+            <path
+              d="M1.17 1.17L4.21 1.17L4.09 7.19L1.17 7.08Z"
+              fill="#108000"
+              stroke="none"
+            />
+            <path
+              d="M8.6 1.17L11.99 1.23L11.87 7.43L8.48 7.31Z"
+              fill="#ffa500"
+              stroke="none"
+            />
+            <path
+              d="M1.17 1.17Q6.55 1.05 11.99 1.23Q12.11 4.38 11.87 7.43Q6.55 7.37 1.17 7.08Q0.99 4.09 1.17 1.17Z"
+            />
+          </svg>
           <!-- SettingPoints.png: stick figure holding up a "15" sign -->
           <svg
             class="tabicon"
@@ -642,6 +767,27 @@
               d="M5.5 10.5Q5.2 13.5 5 16M5 16Q3.7 17.5 2.25 18.75M5 16Q5.6 17.8 6 19.25"
             />
             <path d="M3 13.25Q8 13.2 12.6 11.9" />
+          </svg>
+          <!-- GradeA.png: stick figure holding up an "A+" sign -->
+          <svg
+            class="tabicon"
+            data-icon="set-letters"
+            viewBox="0 0 20 20"
+            aria-hidden="true"
+          >
+            <path
+              d="M10.79 2.02Q14.89 1.7 18.78 1.7Q18.78 5.26 19.1 8.83Q15 8.61 10.79 8.67Q10.68 5.32 10.79 2.02Z"
+            />
+            <!-- Thinner than drawn, or the gap in the A closes at icon size -->
+            <path stroke-width="0.7" d="M12.1 7.4L13.6 3L15.1 7.4M12.6 6H14.6" />
+            <path stroke-width="0.8" d="M15.9 5.3H17.6M16.75 4.45V6.15" />
+            <path d="M14.62 9.1Q14.24 10.61 11.43 11.31Q6.95 12.39 2.2 11.85" />
+            <path
+              d="M5.93 4.29C7.33 4.51 8.52 5.7 8.52 7.1C8.52 8.5 7.11 9.31 5.49 9.31C3.77 9.31 2.52 8.29 2.52 6.72C2.52 5.16 3.77 4.08 5.39 3.97C5.06 3.75 4.85 3.7 4.58 3.7"
+            />
+            <path
+              d="M5.6 9.42Q5.49 10.88 6.03 13.58M6.03 13.58Q6.03 17.09 4.09 18.12M6.03 13.58Q6.95 16.55 8.9 18.22"
+            />
           </svg>
           <!-- SettingCountUp.png: alarm clock with an up arrow -->
           <svg
@@ -789,6 +935,9 @@
 
     <!-- Defines the global qrcode() used by roomQrSvg -->
     <script src="/static/vendor/qrcode.js"></script>
+    <!-- Define STRINGS_DE and STRINGS_EN, from which app.js picks the language -->
+    <script src="/static/strings.de.js"></script>
+    <script src="/static/strings.en.js"></script>
     <script src="/static/app.js"></script>
   </body>
 </html>

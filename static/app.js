@@ -1,17 +1,85 @@
+// Browser storage, first because the language choice is needed to look up any text
+var LS = {
+  get: function (k, d) {
+    try {
+      var v = localStorage.getItem(k);
+      return v === null ? d : JSON.parse(v);
+    } catch (e) {
+      return d;
+    }
+  },
+  set: function (k, v) {
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+    } catch (e) {}
+  },
+  del: function (k) {
+    try {
+      localStorage.removeItem(k);
+    } catch (e) {}
+  },
+};
+// Chosen per device; texts not translated yet fall back to German
+var LANG = LS.get("opd.lang", "de") === "en" ? "en" : "de";
+var STRINGS =
+  LANG === "en" ? Object.assign({}, STRINGS_DE, STRINGS_EN) : STRINGS_DE;
+document.documentElement.lang = LANG;
+// Text for key in the chosen language with its {name} placeholders filled from params; an unknown key shows as itself
+function i18n(key, params) {
+  var text = STRINGS[key];
+  if (text === undefined) return key;
+  return text.replace(/\{(\w+)\}/g, function (slot, name) {
+    return params && params[name] !== undefined ? String(params[name]) : slot;
+  });
+}
+// Appends a text with a DOM node in place of one {slot}, so a translation can move it within the sentence
+function appendI18nWithNode(parent, key, slot, node) {
+  var parts = i18n(key).split("{" + slot + "}");
+  parent.appendChild(document.createTextNode(parts[0]));
+  parent.appendChild(node);
+  parent.appendChild(document.createTextNode(parts[1] || ""));
+}
+// Fills the static texts of index.html from their data-i18n* attributes
+function applyStaticStrings() {
+  [].forEach.call(document.querySelectorAll("[data-i18n]"), function (e) {
+    e.textContent = i18n(e.getAttribute("data-i18n"));
+  });
+  ["title", "placeholder", "aria-label"].forEach(function (attr) {
+    var source = "data-i18n-" + attr;
+    [].forEach.call(
+      document.querySelectorAll("[" + source + "]"),
+      function (e) {
+        e.setAttribute(attr, i18n(e.getAttribute(source)));
+      },
+    );
+  });
+}
+applyStaticStrings();
+
 var MAX_FREE_SPEAKERS = 10;
 var FREE_START = 4;
+var TEAMS = [i18n("team.gov"), i18n("team.opp")];
 var SPEAKERS = (function () {
+  function teamSpeech(speech, team) {
+    return {
+      label: i18n("speech.teamLabel", { speech: speech, team: TEAMS[team] }),
+      team: team,
+    };
+  }
   var arr = [
-    { label: "Eröffnungsrede Regierung", team: 0 },
-    { label: "Eröffnungsrede Opposition", team: 1 },
-    { label: "Ergänzungsrede Regierung", team: 0 },
-    { label: "Ergänzungsrede Opposition", team: 1 },
+    teamSpeech(i18n("speech.opening"), 0),
+    teamSpeech(i18n("speech.opening"), 1),
+    teamSpeech(i18n("speech.supplement"), 0),
+    teamSpeech(i18n("speech.supplement"), 1),
   ];
   for (var i = 1; i <= MAX_FREE_SPEAKERS; i++) {
-    arr.push({ label: i + ". Fraktionsfreie Rede", team: null });
+    arr.push({
+      label: i18n("speech.freeLabel", { n: i, speech: i18n("speech.free") }),
+      team: null,
+    });
   }
-  arr.push({ label: "Schlussrede Opposition", team: 1 });
-  arr.push({ label: "Schlussrede Regierung", team: 0 });
+  arr.push(teamSpeech(i18n("speech.closing"), 1));
+  arr.push(teamSpeech(i18n("speech.closing"), 0));
   return arr;
 })();
 // Active free-speaker slots, set by the chair (default 3)
@@ -51,7 +119,7 @@ function snapToActiveSpeaker() {
 // durationMs must match TIMER_DURATIONS_MS in server.py
 var TIMER_TYPES = {
   team: {
-    label: "Teamrede",
+    label: i18n("timer.typeTeam"),
     durationMs: 7 * 60 * 1000,
     protected: [
       [0, 60 * 1000],
@@ -59,7 +127,7 @@ var TIMER_TYPES = {
     ],
   },
   ffr: {
-    label: "Fraktionsfreie Rede",
+    label: i18n("speech.free"),
     durationMs: 3 * 60 * 1000 + 30 * 1000,
     protected: [
       [0, 60 * 1000],
@@ -67,13 +135,13 @@ var TIMER_TYPES = {
     ],
   },
   reply: {
-    label: "Zwischenrede",
+    label: i18n("timer.typeReply"),
     durationMs: 60 * 1000,
     protected: [[0, 60 * 1000]],
   },
   // Judges' deliberation: no protected windows or grace, just explicit 1x and 2x cues
   discussion: {
-    label: "Jurierdiskussion",
+    label: i18n("timer.typeDiscussion"),
     durationMs: 20 * 60 * 1000,
     protected: [],
     signals: [
@@ -95,63 +163,82 @@ function setTeamAccent(card, team) {
   card.classList.add(teamClass(team));
 }
 var CRITERIA = [
-  { key: "spr", label: "Sprachkraft", short: "Spr" },
-  { key: "auf", label: "Auftreten", short: "Auf" },
-  { key: "kon", label: "Kontaktfähigkeit", short: "Kon" },
-  { key: "sac", label: "Sachverstand", short: "Sac" },
-  { key: "urt", label: "Urteilskraft", short: "Urt" },
+  {
+    key: "spr",
+    label: i18n("criterion.spr"),
+    short: i18n("criterion.sprShort"),
+  },
+  {
+    key: "auf",
+    label: i18n("criterion.auf"),
+    short: i18n("criterion.aufShort"),
+  },
+  {
+    key: "kon",
+    label: i18n("criterion.kon"),
+    short: i18n("criterion.konShort"),
+  },
+  {
+    key: "sac",
+    label: i18n("criterion.sac"),
+    short: i18n("criterion.sacShort"),
+  },
+  {
+    key: "urt",
+    label: i18n("criterion.urt"),
+    short: i18n("criterion.urtShort"),
+  },
 ];
-var TEAMS = ["Regierung", "Opposition"];
 // .short is a compact name for tight spots, like CRITERIA's .short
 var TEAMCATS = [
   {
     key: "eroef",
-    label: "Eröffnungsrede",
-    short: "Eröff.",
+    label: i18n("speech.opening"),
+    short: i18n("speech.openingShort"),
     max: 25,
-    grp: "Strategie",
+    grp: i18n("teamgroup.strategy"),
   },
   {
     key: "ergae",
-    label: "Ergänzungsrede",
-    short: "Ergän.",
+    label: i18n("speech.supplement"),
+    short: i18n("speech.supplementShort"),
     max: 25,
-    grp: "Strategie",
+    grp: i18n("teamgroup.strategy"),
   },
   {
     key: "schlu",
-    label: "Schlussrede",
-    short: "Schluss",
+    label: i18n("speech.closing"),
+    short: i18n("speech.closingShort"),
     max: 25,
-    grp: "Strategie",
+    grp: i18n("teamgroup.strategy"),
   },
   {
     key: "zreden",
-    label: "Zwischenreden",
-    short: "Zw.-Red.",
+    label: i18n("teamcat.zreden"),
+    short: i18n("teamcat.zredenShort"),
     max: 30,
-    grp: "Interaktion",
+    grp: i18n("teamgroup.interaction"),
   },
   {
     key: "zfrag",
-    label: "Zwischenfragen",
-    short: "Zw.-Fr.",
+    label: i18n("teamcat.zfrag"),
+    short: i18n("teamcat.zfragShort"),
     max: 30,
-    grp: "Interaktion",
+    grp: i18n("teamgroup.interaction"),
   },
   {
     key: "zrufe",
-    label: "Zwischenrufe",
-    short: "Zw.-Ruf",
+    label: i18n("teamcat.zrufe"),
+    short: i18n("teamcat.zrufeShort"),
     max: 15,
-    grp: "Interaktion",
+    grp: i18n("teamgroup.interaction"),
   },
   {
     key: "ueber",
-    label: "Überzeugungskraft",
-    short: "Überz.",
+    label: i18n("teamcat.ueber"),
+    short: i18n("teamcat.ueberShort"),
     max: 50,
-    grp: "Überzeugungskraft",
+    grp: i18n("teamgroup.persuasion"),
   },
 ];
 // TEAMCATS grouped by .grp, used by Schnelleingabe's Teampunkte header
@@ -301,48 +388,48 @@ var UMR = {
 var SCALEIDX = { 15: 0, 25: 1, 30: 2, 50: 3 };
 var NOTEN = [
   {
-    a: "Perfekt",
-    b: "Internationale Spitzenleistung",
+    a: i18n("grade.perfect"),
+    b: i18n("grade.perfectDesc"),
     cells: [19, 20],
     marks: [" ", " "],
   },
   {
-    a: "Exzellent",
-    b: "Nationale Spitzenleistung",
+    a: i18n("grade.excellent"),
+    b: i18n("grade.excellentDesc"),
     cells: [16, 17, 18],
     marks: [" ", " ", " "],
   },
   {
-    a: "Sehr gut",
-    b: "Schwächen kaum erkennbar",
+    a: i18n("grade.veryGood"),
+    b: i18n("grade.veryGoodDesc"),
     cells: [13, 14, 15],
     marks: ["1-", "1", "1+"],
   },
   {
-    a: "Gut",
-    b: "Stärken überwiegen",
+    a: i18n("grade.good"),
+    b: i18n("grade.goodDesc"),
     cells: [10, 11, 12],
     marks: ["2-", "2", "2+"],
   },
   {
-    a: "Solide",
-    b: "Ausgewogen",
+    a: i18n("grade.solid"),
+    b: i18n("grade.solidDesc"),
     cells: [7, 8, 9],
     marks: ["3-", "3", "3+"],
   },
   {
-    a: "Ausreichend",
-    b: "Schwächen überwiegen",
+    a: i18n("grade.sufficient"),
+    b: i18n("grade.sufficientDesc"),
     cells: [4, 5, 6],
     marks: ["4-", "4", "4+"],
   },
   {
-    a: "Mangelhaft",
-    b: "Deutliche Schwächen",
+    a: i18n("grade.poor"),
+    b: i18n("grade.poorDesc"),
     cells: [1, 2, 3],
     marks: ["5-", "5", "5+"],
   },
-  { a: "Keine Leistung", b: "", cells: [0], marks: ["6"] },
+  { a: i18n("grade.none"), b: "", cells: [0], marks: ["6"] },
 ];
 var TOPROWS = 2;
 var BOTTOMROWS = 1;
@@ -385,25 +472,58 @@ var GRADE_TO_POINTS = (function () {
   });
   return map;
 })();
+// Letters for the school grades 1-6, used by the "letters" grade mode
+var GRADE_LETTERS = "ABCDEF";
+// A 1-6 mark as the grade mode writes it, e.g. "2+" as "B+" for "letters"
+function styledMark(mark, mode) {
+  if (mode !== "letters") return mark;
+  return mark.replace(/[1-6]/, function (d) {
+    return GRADE_LETTERS.charAt(d - 1);
+  });
+}
 // Grade mark shown in a grade-mode input; team categories go through katOf, ungraded bands show the number
-function gradeMarkFor(v, max) {
+function gradeMarkFor(v, mode, max) {
   if (v === null) return "";
   var kat = max && max !== 20 ? katOf(v, max) : v;
   var mk = markOf(kat).mark;
-  return mk && mk.trim() ? mk : String(v);
+  return mk && mk.trim() ? styledMark(mk, mode) : String(v);
+}
+// 0-20 Notenskala value of a mark in either style, or undefined if it isn't a recognized mark
+function markValue(mark) {
+  return GRADE_TO_POINTS[
+    mark.replace(/[A-F]/, function (l) {
+      return GRADE_LETTERS.indexOf(l) + 1;
+    })
+  ];
 }
 // Typed grade mark to points, or undefined if it isn't a recognized mark
 function pointsFromGrade(mark, max) {
-  var v = GRADE_TO_POINTS[mark];
+  var v = markValue(mark);
   if (v === undefined) return undefined;
   return max && max !== 20 ? mid(convert(v, max)) : v;
 }
 function gradeHintText(v) {
-  return v === null ? "–" : v + " Punkte";
+  return v === null ? "–" : i18n("grade.pointsHint", { n: v });
 }
 // Suggests an average grade and points from the grades written in a team category's notes
 var NOTE_GRADE_TOKEN_RE = /[1-6][+-]?/g;
-function noteGradeTokens(text) {
+var NOTE_LETTER_TOKEN_RE = /[A-F][+-]?/g;
+function noteLetterTokens(text) {
+  var tokens = [];
+  NOTE_LETTER_TOKEN_RE.lastIndex = 0;
+  var m;
+  while ((m = NOTE_LETTER_TOKEN_RE.exec(text))) {
+    var tok = m[0];
+    var rest = text.slice(m.index + tok.length);
+    if (/[A-Za-zÀ-ÿ0-9]/.test(text.charAt(m.index - 1))) continue; // Inside a word
+    if (/^[A-Za-zÀ-ÿ0-9]/.test(rest)) continue; // Start of a word, e.g. "Example"
+    if (tok.length === 1 && /^[.:)'’]/.test(rest)) continue; // List marker, e.g. "A)"
+    tokens.push(tok);
+  }
+  return tokens;
+}
+function noteGradeTokens(text, mode) {
+  if (mode === "letters") return noteLetterTokens(text);
   var tokens = [];
   NOTE_GRADE_TOKEN_RE.lastIndex = 0;
   var m;
@@ -418,22 +538,31 @@ function noteGradeTokens(text) {
   }
   return tokens;
 }
-function noteGradeAverageHint(text, max) {
-  var tokens = noteGradeTokens(text);
+function noteGradeAverageHint(text, max, mode) {
+  var tokens = noteGradeTokens(text, mode);
   if (!tokens.length) return "";
   var sum = 0;
   tokens.forEach(function (tok) {
-    sum += GRADE_TO_POINTS[tok];
+    sum += markValue(tok);
   });
   var avg = Math.round(sum / tokens.length);
   var mark = markOf(avg).mark;
   var pts = mid(convert(avg, max));
+  var hint = i18n("grade.notesAverage", {
+    grade: mark && mark.trim() ? styledMark(mark, mode) : avg,
+    points: pts,
+  });
+  // A bare letter may just be a word ("A good point"), so say that it counts
+  var bare = tokens.filter(function (tok, i) {
+    return /^[A-F]$/.test(tok) && tokens.indexOf(tok) === i;
+  });
+  if (!bare.length) return hint;
   return (
-    "Schnitt der Noten in Notizen: " +
-    (mark && mark.trim() ? mark : avg) +
-    " (" +
-    pts +
-    " Pkt.)"
+    hint +
+    " - " +
+    (bare.length === 1
+      ? i18n("grade.notesLetterOne", { letter: bare[0] })
+      : i18n("grade.notesLetterMany", { letters: bare.sort().join(", ") }))
   );
 }
 // Escapes user-typed text for the result tables built as HTML strings
@@ -457,12 +586,12 @@ var TEAM_MAX = TEAMCATS.reduce(function (a, c) {
 function labelOf(target, criterion) {
   if (target[0] === "s") {
     var s = speakerLabel(+target.slice(1));
-    if (criterion === "abz") return s + " - Abzüge";
+    if (criterion === "abz") return s + " - " + i18n("deduction.title");
     for (var i = 0; i < CRITERIA.length; i++)
       if (CRITERIA[i].key === criterion) return s + " - " + CRITERIA[i].label;
   } else {
     var t = TEAMS[+target.slice(1)];
-    if (criterion === "abz") return t + " - Abzüge";
+    if (criterion === "abz") return t + " - " + i18n("deduction.title");
     for (var j = 0; j < TEAMCATS.length; j++)
       if (TEAMCATS[j].key === criterion) return t + " - " + TEAMCATS[j].label;
   }
@@ -470,26 +599,6 @@ function labelOf(target, criterion) {
 }
 
 // Storage and sync
-var LS = {
-  get: function (k, d) {
-    try {
-      var v = localStorage.getItem(k);
-      return v === null ? d : JSON.parse(v);
-    } catch (e) {
-      return d;
-    }
-  },
-  set: function (k, v) {
-    try {
-      localStorage.setItem(k, JSON.stringify(v));
-    } catch (e) {}
-  },
-  del: function (k) {
-    try {
-      localStorage.removeItem(k);
-    } catch (e) {}
-  },
-};
 function uuid() {
   if (crypto && crypto.randomUUID) return crypto.randomUUID();
   return (
@@ -701,12 +810,9 @@ function otUnknownServerMsg(url) {
   try {
     host = new URL(url).hostname;
   } catch (e) {}
-  return (
-    "Unbekannter OpenTab-Server" +
-    (host ? " (" + host + ")" : "") +
-    ". Unterstützt: " +
-    Object.keys(OPENTAB_SERVERS).join(", ") +
-    "."
+  return i18n(
+    host ? "opentab.errUnknownServerHost" : "opentab.errUnknownServer",
+    { host: host, servers: Object.keys(OPENTAB_SERVERS).join(", ") },
   );
 }
 // The registration secret is the last path segment of the judge's private ballot URL
@@ -745,7 +851,9 @@ function otRequest(method, url, body, token) {
   }).then(function (resp) {
     if (!resp.ok) {
       return resp.text().then(function (text) {
-        throw new Error("OpenTab-Proxy (" + resp.status + "): " + text);
+        throw new Error(
+          i18n("opentab.errProxy", { status: resp.status, message: text }),
+        );
       });
     }
     return resp.json().then(function (envelope) {
@@ -753,7 +861,9 @@ function otRequest(method, url, body, token) {
       var data = envelope.data;
       if (status < 200 || status >= 300) {
         var msg = (data && data.message) || JSON.stringify(data) || status;
-        var err = new Error("OpenTab-API (" + status + "): " + msg);
+        var err = new Error(
+          i18n("opentab.errApi", { status: status, message: msg }),
+        );
         err.otStatus = status;
         throw err;
       }
@@ -767,9 +877,7 @@ function otRegister(apiBase, secret) {
     link_current_user: false,
   }).then(function (data) {
     if (!data || !data.token || !data.tournament_id) {
-      throw new Error(
-        "OpenTab-API: unerwartete Antwort auf /api/register (API evtl. geändert)",
-      );
+      throw new Error(i18n("opentab.errResponse", { path: "/api/register" }));
     }
     return data;
   });
@@ -782,9 +890,7 @@ function otGetDebate(apiBase, token, debateId) {
     token,
   ).then(function (data) {
     if (!data || !data.ballot) {
-      throw new Error(
-        "OpenTab-API: unerwartete Antwort auf /api/debate/:id (API evtl. geändert)",
-      );
+      throw new Error(i18n("opentab.errResponse", { path: "/api/debate/:id" }));
     }
     return data.ballot;
   });
@@ -797,9 +903,7 @@ function otSubmit(apiBase, token, debateId, ballot) {
     token,
   ).then(function (data) {
     if (!data || !data.submission_id) {
-      throw new Error(
-        "OpenTab-API: unerwartete Antwort auf /submissions (API evtl. geändert)",
-      );
+      throw new Error(i18n("opentab.errResponse", { path: "/submissions" }));
     }
     return data;
   });
@@ -930,7 +1034,7 @@ function timerAudioCtx_() {
 // "hoch" is short and bright, "tief" rings longer for big halls
 var BELL_VOICES = {
   hoch: {
-    label: "Hoch",
+    label: i18n("timer.bellHigh"),
     fundamental: 1630,
     partials: [
       { ratio: 1, gain: 1 },
@@ -946,7 +1050,7 @@ var BELL_VOICES = {
     noiseGain: 0.19,
   },
   tief: {
-    label: "Tief",
+    label: i18n("timer.bellLow"),
     fundamental: 420,
     partials: [
       { ratio: 1, gain: 1 },
@@ -1233,7 +1337,10 @@ function refreshTimerModalControls() {
     return;
   }
   var pr = document.getElementById("timerPauseResume");
-  setText(pr, timer.status === "running" ? "Pause" : "Weiter");
+  setText(
+    pr,
+    timer.status === "running" ? i18n("timer.pause") : i18n("timer.resume"),
+  );
   var nb = document.getElementById("timerNextReply");
   if (nb) {
     nb.classList.toggle(
@@ -1303,7 +1410,7 @@ function openInfoModal(title, text) {
     if (title) box.appendChild(el("h2", null, title));
     box.appendChild(el("p", "note", text));
     var actions = el("div", "modalactions");
-    var okBtn = el("button", "btn", "OK");
+    var okBtn = el("button", "btn", i18n("common.ok"));
     okBtn.type = "button";
     okBtn.addEventListener("click", function () {
       closeModal("infoModal");
@@ -1318,7 +1425,11 @@ function openConfirmModal(opts) {
     if (opts.title) box.appendChild(el("h2", null, opts.title));
     box.appendChild(el("p", "note", opts.text));
     var actions = el("div", "modalactions");
-    var cancelBtn = el("button", "btn ghost", opts.cancelLabel || "Abbrechen");
+    var cancelBtn = el(
+      "button",
+      "btn ghost",
+      opts.cancelLabel || i18n("common.cancel"),
+    );
     cancelBtn.type = "button";
     cancelBtn.addEventListener("click", function () {
       closeModal("confirmModal");
@@ -1376,10 +1487,10 @@ function openTimerModal(isRefresh) {
   }
 }
 function buildTimerModalBox(box) {
-  box.appendChild(el("h2", null, "Timer"));
+  box.appendChild(el("h2", null, i18n("timer.title")));
 
   if (!timer.type || timer.status === "idle") {
-    box.appendChild(el("p", "note", "Redeart wählen, um die Uhr zu starten."));
+    box.appendChild(el("p", "note", i18n("timer.pickType")));
     var typeRow = el("div", "timertypes");
     ["team", "ffr", "reply", "discussion"].forEach(function (ty) {
       var b = el("button", "btn ghost", TIMER_TYPES[ty].label);
@@ -1412,13 +1523,13 @@ function buildTimerModalBox(box) {
 
     // Nudges a mistimed clock without closing the modal; fired signals are recomputed from the resulting broadcast
     var adjustRow = el("div", "modalactions");
-    var minusBtn = el("button", "btn ghost", "−5s");
+    var minusBtn = el("button", "btn ghost", i18n("timer.back5"));
     minusBtn.type = "button";
     minusBtn.addEventListener("click", function () {
       adjustTimer(-5000);
     });
     adjustRow.appendChild(minusBtn);
-    var plusBtn = el("button", "btn ghost", "+5s");
+    var plusBtn = el("button", "btn ghost", i18n("timer.forward5"));
     plusBtn.type = "button";
     plusBtn.addEventListener("click", function () {
       adjustTimer(5000);
@@ -1431,7 +1542,7 @@ function buildTimerModalBox(box) {
     var pb = el(
       "button",
       "btn",
-      timer.status === "running" ? "Pause" : "Weiter",
+      timer.status === "running" ? i18n("timer.pause") : i18n("timer.resume"),
     );
     pb.id = "timerPauseResume";
     pb.type = "button";
@@ -1440,7 +1551,7 @@ function buildTimerModalBox(box) {
       else resumeTimer();
     });
     actions.appendChild(pb);
-    var xb = el("button", "btn ghost", "Zurücksetzen");
+    var xb = el("button", "btn ghost", i18n("timer.reset"));
     xb.type = "button";
     xb.addEventListener("click", function () {
       resetTimer();
@@ -1449,7 +1560,7 @@ function buildTimerModalBox(box) {
     box.appendChild(actions);
 
     // Every FFR is followed by a Zwischenrede, so this is built once and toggled by refreshTimerModalControls()
-    var nb = el("button", "btn", "Zwischenrede starten");
+    var nb = el("button", "btn", i18n("timer.startReply"));
     nb.id = "timerNextReply";
     nb.type = "button";
     nb.classList.toggle(
@@ -1467,24 +1578,25 @@ function buildTimerModalBox(box) {
   var muteBtn = el(
     "button",
     "btn ghost timermute" + (timerMuted() ? "" : " on"),
-    timerMuted() ? "Ton: stumm" : "Ton: an (Glocke)",
+    timerMuted() ? i18n("timer.soundOff") : i18n("timer.soundOn"),
   );
   muteBtn.type = "button";
   muteBtn.addEventListener("click", function () {
     toggleTimerMuted();
-    muteBtn.textContent = timerMuted() ? "Ton: stumm" : "Ton: an (Glocke)";
+    muteBtn.textContent = timerMuted()
+      ? i18n("timer.soundOff")
+      : i18n("timer.soundOn");
     muteBtn.classList.toggle("on", !timerMuted());
   });
   soundRow.appendChild(muteBtn);
-  var testBtn = el("button", "btn ghost", "Testton");
+  var testBtn = el("button", "btn ghost", i18n("timer.testSound"));
   testBtn.type = "button";
-  testBtn.title =
-    "Spielt einen Ton ab, um zu prüfen, ob dieses Gerät hörbar ist.";
+  testBtn.title = i18n("timer.testSoundTip");
   testBtn.addEventListener("click", testBell);
   soundRow.appendChild(testBtn);
   box.appendChild(soundRow);
 
-  box.appendChild(modalCloseRow("timerModal", "Schließen"));
+  box.appendChild(modalCloseRow("timerModal", i18n("common.close")));
 }
 
 // Repaints the compact .bar widget (mobile top bar and desktop header)
@@ -1503,7 +1615,7 @@ function paintTimer() {
     host.appendChild(tabIcon("timer"));
     var clock = el("span", "timerclock");
     var label = el("span", "timerlabel");
-    var next = el("button", "timernext", "→ Zwischenrede");
+    var next = el("button", "timernext", i18n("timer.nextReply"));
     next.type = "button";
     next.addEventListener("click", function (e) {
       e.stopPropagation();
@@ -1522,7 +1634,7 @@ function paintTimer() {
   // Without a type, or after a reset, the widget collapses to its idle tab; a reset clock nudged with +5s stays expanded
   if (!timer.type || (timer.status === "idle" && !timer.elapsedMs)) {
     setCls(host, "timerwidget idle");
-    setText(p.clock, "Timer");
+    setText(p.clock, i18n("timer.title"));
     p.label.classList.add("hide");
     p.next.classList.add("hide");
     return;
@@ -1923,15 +2035,11 @@ function setOfflineScore(offlineId, target, points) {
 
 function handleRemoved() {
   if (!ME) return;
-  openInfoModal(
-    null,
-    "Du wurdest aus der Wertung genommen. Du kannst weiter " +
-      "bewerten, deine Punkte zählen aber vorerst nicht mit.",
-  );
+  openInfoModal(null, i18n("jury.removedNotice"));
 }
 function handleRestored() {
   if (!ME) return;
-  openInfoModal(null, "Du wurdest wieder in die Wertung aufgenommen.");
+  openInfoModal(null, i18n("jury.restoredNotice"));
 }
 
 function resetRoomState() {
@@ -2011,26 +2119,52 @@ function setTheme(t) {
   applyTheme(t);
 }
 
+// Reloads, since the rubric names are built once at load; needs the server because the page itself isn't served offline
+function setLanguage(lang) {
+  commitActiveInput();
+  fetch("/healthz", { cache: "no-store" })
+    .then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      // Names, notes and OpenTab state are saved with a delay the reload would cut off
+      if (ME) {
+        LS.set("opd.names." + ME.code, speakerNames);
+        LS.set("opd.notes." + ME.code, notes);
+        LS.set("opd.opentab." + ME.code, otState);
+      }
+      LS.set("opd.lang", lang);
+      location.reload();
+    })
+    .catch(function () {
+      openInfoModal(
+        i18n("settings.language"),
+        i18n("settings.languageOffline"),
+      );
+    });
+}
+
+// Grade mode from a stored setting: "" (points), "numbers" (1-6) or "letters" (A-F); older versions stored true for 1-6
+function gradeModeOf(stored) {
+  return stored === "letters" ? "letters" : stored ? "numbers" : "";
+}
 // Per-device preference to type school grades (e.g. "2+") instead of points, set separately for Redepunkte and Teampunkte
 var GRADE_INPUT_LS_KEY = {
   speaker: "opd.gradeInputSpeaker",
   team: "opd.gradeInputTeam",
 };
 function gradeInputMode(kind) {
-  return !!LS.get(GRADE_INPUT_LS_KEY[kind], false);
+  return gradeModeOf(LS.get(GRADE_INPUT_LS_KEY[kind], ""));
 }
-function setGradeInputMode(kind, on) {
-  LS.set(GRADE_INPUT_LS_KEY[kind], !!on);
+function setGradeInputMode(kind, mode) {
+  LS.set(GRADE_INPUT_LS_KEY[kind], mode);
 }
 // Per-device choice whether the mobile keypad shows grades or points, set separately for Reden and Team; the old shared key seeds both
 var KEY_GRADE_FIRST_LS_KEY = {
   speaker: "opd.keyGradeFirstSpeaker",
   team: "opd.keyGradeFirstTeam",
 };
-function keyGradeFirst(kind) {
-  return !!LS.get(
-    KEY_GRADE_FIRST_LS_KEY[kind],
-    LS.get("opd.keyGradeFirst", false),
+function keyGradeMode(kind) {
+  return gradeModeOf(
+    LS.get(KEY_GRADE_FIRST_LS_KEY[kind], LS.get("opd.keyGradeFirst", "")),
   );
 }
 function toggleTimerCountUp() {
@@ -2124,16 +2258,16 @@ function paintBar() {
   // Fully synced shows no text (the green dot says it); text only appears for slow pending writes or a lost connection
   s.textContent =
     ME && ME.pendingCreate
-      ? "Offline-Raum - wird erstellt, sobald Verbindung besteht"
+      ? i18n("status.offlineRoom")
       : online
         ? showPending
-          ? pending + " ausstehend"
+          ? i18n("status.pending", { n: pending })
           : ""
         : pending
-          ? "offline - " + pending + " gespeichert"
-          : "offline";
+          ? i18n("status.offlinePending", { n: pending })
+          : i18n("status.offline");
   document.getElementById("menuBtnLabel").textContent = ME
-    ? "Raum: " + ME.code
+    ? i18n("room.menuLabel", { code: ME.code })
     : "";
   paintTimer();
 }
@@ -2237,7 +2371,7 @@ function teamPunkteFor(judgeId, t) {
 function roomJudgeName(id) {
   if (isOfflineId(id)) {
     var oj = offlineJudges[offlineRealId(id)];
-    return (oj && oj.name) || "Offline-Juror:in";
+    return (oj && oj.name) || i18n("offline.judge");
   }
   return peers[id] ? peers[id].name : id;
 }
@@ -2328,7 +2462,7 @@ function spreadDetailTable(total, catCells) {
   catCells.forEach(function (x) {
     addRow(x.label.split(" - ").pop(), x);
   });
-  addRow("Gesamt", total, "dsum");
+  addRow(i18n("common.total"), total, "dsum");
   var scroll = el("div");
   scroll.style.overflowX = "auto";
   scroll.appendChild(tbl);
@@ -2348,13 +2482,13 @@ function buildPad(host, kind, scaleMax, onPick) {
         "div",
         "notekeys" + (n.cells.length < 3 ? " notekeys-fill" : ""),
       );
-      var gradeFirst = keyGradeFirst(kind);
+      var mode = keyGradeMode(kind);
       n.cells.forEach(function (v, j) {
         var b = el("button", "key");
         var pts = String(mid(convert(v, scaleMax)));
         var mark = (n.marks[j] || "").trim();
         // Only the chosen value is shown; a cell without a grade mark falls back to its points
-        b.appendChild(el("div", "n", gradeFirst && mark ? mark : pts));
+        b.appendChild(el("div", "n", mode && mark ? styledMark(mark, mode) : pts));
         b.addEventListener("click", function () {
           onPick(v);
         });
@@ -2367,7 +2501,7 @@ function buildPad(host, kind, scaleMax, onPick) {
   var t = el(
     "button",
     "wide",
-    topOpen ? "Randwerte ausblenden" : "Weitere Werte",
+    topOpen ? i18n("entry.fewerValues") : i18n("entry.moreValues"),
   );
   t.addEventListener("click", function () {
     topOpen = !topOpen;
@@ -2444,7 +2578,7 @@ function renderSheet() {
 
   var excluded = !!myExclusions["s" + cs];
   var eb = document.getElementById("exclBtn");
-  eb.textContent = excluded ? "In Wertung eingehen" : "Aus Wertung nehmen";
+  eb.textContent = excluded ? i18n("exclude.on") : i18n("exclude.off");
   eb.classList.toggle("on", excluded);
   document
     .querySelector("#v-sheet .card")
@@ -2534,8 +2668,8 @@ function renderTeam() {
   var texcluded = !!myExclusions["t" + ct];
   var teb = document.getElementById("texclBtn");
   teb.textContent = texcluded
-    ? "In die Wertung eingehen"
-    : "Aus der Wertung herausnehmen";
+    ? i18n("exclude.teamOn")
+    : i18n("exclude.teamOff");
   teb.classList.toggle("on", texcluded);
   document
     .querySelector("#v-team .card")
@@ -2556,22 +2690,28 @@ function renderTeam() {
 // Phone-width wording for speech and team labels, e.g. "Eröff. Reg", "Opp - Strategie"
 function shortLabel(text) {
   return text
-    .replace("Eröffnungsrede", "Eröff.")
-    .replace("Ergänzungsrede", "Ergän.")
-    .replace("Schlussrede", "Schluss")
-    .replace("Fraktionsfreie Rede", "FFR")
-    .replace("Regierung", "Reg")
-    .replace("Opposition", "Opp");
+    .replace(i18n("speech.opening"), i18n("speech.openingShort"))
+    .replace(i18n("speech.supplement"), i18n("speech.supplementShort"))
+    .replace(i18n("speech.closing"), i18n("speech.closingShort"))
+    .replace(i18n("speech.free"), i18n("speech.freeShort"))
+    .replace(i18n("team.gov"), i18n("team.govShort"))
+    .replace(i18n("team.opp"), i18n("team.oppShort"));
 }
 // Read-only mobile counterpart of the desktop Komplette Wertung tables (same schnellgrid look, short headers)
 function renderMatrix() {
   var h = [
-    '<table class="schnelltable schnellgrid matrixgrid"><tr><th class="l">Rede</th>',
+    '<table class="schnelltable schnellgrid matrixgrid"><tr><th class="l">' +
+      esc(i18n("common.speech")) +
+      "</th>",
   ];
   CRITERIA.forEach(function (c) {
-    h.push("<th>" + c.short + "</th>");
+    h.push("<th>" + esc(c.short) + "</th>");
   });
-  h.push('<th class="schnellsum schnellgstart">Ab</th>');
+  h.push(
+    '<th class="schnellsum schnellgstart">' +
+      esc(i18n("deduction.short")) +
+      "</th>",
+  );
   h.push('<th class="schnellsum">Σ</th></tr>');
   activeSpeakerIndices().forEach(function (s) {
     var sp = SPEAKERS[s];
@@ -2614,7 +2754,13 @@ function renderMatrix() {
   });
   h.push("</table>");
   h.push(
-    '<table class="schnelltable schnellgrid matrixgrid matrixteams"><tr><th class="l">Team</th><th>Teampunkte</th><th class="schnellsum schnellgstart">Gesamt</th></tr>',
+    '<table class="schnelltable schnellgrid matrixgrid matrixteams"><tr><th class="l">' +
+      esc(i18n("common.team")) +
+      "</th><th>" +
+      esc(i18n("common.teamPoints")) +
+      '</th><th class="schnellsum schnellgstart">' +
+      esc(i18n("common.total")) +
+      "</th></tr>",
   );
   TEAMS.forEach(function (t, i) {
     var g = myTeamGrand(i);
@@ -2622,7 +2768,7 @@ function renderMatrix() {
       '<tr><td class="l ' +
         teamClass(i) +
         '">' +
-        t +
+        esc(t) +
         '</td><td class="tot">' +
         teamPunkte(i) +
         " / " +
@@ -2698,8 +2844,8 @@ function updateChairTab() {
   var show = canSeeRoomResults();
   tab.classList.toggle("hide", !show);
   document.getElementById("tabChairLabel").textContent = ME.is_chair
-    ? "Chair"
-    : "Dashboard";
+    ? i18n("role.chair")
+    : i18n("nav.dashboard");
 }
 // Shown only while an offline judge exists; effectiveMobileView() leaves the view along with it
 function updateOfflineTab() {
@@ -2712,14 +2858,14 @@ function updateOfflineTab() {
 }
 function hiddenToggleMessage(name, goingHidden) {
   return goingHidden
-    ? name + " wirklich aus der Wertung nehmen?"
-    : name + " wieder als Wing zur Wertung hinzufügen?";
+    ? i18n("jury.confirmTrainee", { name: name })
+    : i18n("jury.confirmWing", { name: name });
 }
 // Shared by the mobile chair view and the dashboard's judge chips; handles offline judges via their own endpoint
 function confirmHiddenToggle(id, name, goingHidden) {
   openConfirmModal({
     text: hiddenToggleMessage(name, goingHidden),
-    confirmLabel: goingHidden ? "Zu Trainee" : "Zu Wing",
+    confirmLabel: goingHidden ? i18n("jury.toTrainee") : i18n("jury.toWing"),
     onConfirm: function () {
       if (isOfflineId(id)) {
         setOfflineHidden(offlineRealId(id), goingHidden);
@@ -2793,7 +2939,7 @@ function computeChairSummary(includeHidden) {
   function nameOf(id) {
     if (isOfflineId(id)) {
       var oj = offlineJudges[offlineRealId(id)];
-      return (oj && oj.name) || "Offline-Juror";
+      return (oj && oj.name) || i18n("offline.judgeShort");
     }
     return peers[id] ? peers[id].name : id;
   }
@@ -3037,7 +3183,11 @@ function computeChairSummary(includeHidden) {
 // Speaker and team result tables for the mobile Chair's Ergebnis tab, in the schnellgrid look
 function finalResultHTML(summary) {
   var fh = [
-    '<table class="schnelltable schnellgrid finalTbl"><tr><th class="l">Redner:in</th><th class="schnellsum schnellgstart">Ø Punkte</th></tr>',
+    '<table class="schnelltable schnellgrid finalTbl"><tr><th class="l">' +
+      esc(i18n("common.speech")) +
+      '</th><th class="schnellsum schnellgstart">' +
+      esc(i18n("common.avgPoints")) +
+      "</th></tr>",
   ];
   summary.speakerRows.forEach(function (r, s) {
     if (!isActiveSpeaker(s)) return;
@@ -3060,7 +3210,13 @@ function finalResultHTML(summary) {
   });
 
   fh.push(
-    '</table><table class="schnelltable schnellgrid finalTbl"><tr><th class="l">Team</th><th>Ø Team</th><th class="schnellsum schnellgstart">Gesamt</th></tr>',
+    '</table><table class="schnelltable schnellgrid finalTbl"><tr><th class="l">' +
+      esc(i18n("common.team")) +
+      "</th><th>" +
+      esc(i18n("common.avgTeam")) +
+      '</th><th class="schnellsum schnellgstart">' +
+      esc(i18n("common.total")) +
+      "</th></tr>",
   );
   summary.teamRows.forEach(function (r, t) {
     var isBest =
@@ -3106,11 +3262,11 @@ function fullBallotTable(summary, short) {
   var ncols = chairFirst.length + 2;
   var table = el("table", "ballottable schnelltable schnellgrid");
   var head = el("tr");
-  head.appendChild(el("th", "l", "Redner:in"));
+  head.appendChild(el("th", "l", i18n("common.speech")));
   chairFirst.forEach(function (id) {
     head.appendChild(el("th", null, summary.nameOf(id)));
   });
-  head.appendChild(el("th", "schnellsum schnellgstart", "Ø"));
+  head.appendChild(el("th", "schnellsum schnellgstart", i18n("common.avg")));
   table.appendChild(head);
 
   // Row metadata, so best speech and best team can be marked once every row exists
@@ -3152,8 +3308,13 @@ function fullBallotTable(summary, short) {
 
   TEAMS.forEach(function (tm, t) {
     var tr = el("tr");
-    var teamAbbr = tm.replace("Regierung", "Reg").replace("Opposition", "Opp");
-    tr.appendChild(el("td", "l tot " + teamClass(t), "Teampunkte " + teamAbbr));
+    tr.appendChild(
+      el(
+        "td",
+        "l tot " + teamClass(t),
+        i18n("common.teamPointsOf", { team: shortLabel(tm) }),
+      ),
+    );
     var vals = [];
     chairFirst.forEach(function (id) {
       var entered = summary.teamEntered(id, t);
@@ -3179,8 +3340,13 @@ function fullBallotTable(summary, short) {
   TEAMS.forEach(function (tm, t) {
     var teamSpeakers = speakersOfTeam(t);
     var tr = el("tr", "grandtot");
-    var teamAbbr = tm.replace("Regierung", "Reg").replace("Opposition", "Opp");
-    tr.appendChild(el("td", "l tot " + teamClass(t), "Gesamt " + teamAbbr));
+    tr.appendChild(
+      el(
+        "td",
+        "l tot " + teamClass(t),
+        i18n("common.totalOf", { team: shortLabel(tm) }),
+      ),
+    );
     var vals = [],
       tds = [];
     chairFirst.forEach(function (id) {
@@ -3209,8 +3375,7 @@ function fullBallotTable(summary, short) {
       "tot schnellsum schnellgstart",
       avg === null ? "-" : String(avg) + (row.partial ? " *" : ""),
     );
-    if (row.partial)
-      avgTd.title = "Vorläufig - noch nicht alle Reden dieses Teams bewertet";
+    if (row.partial) avgTd.title = i18n("dash.provisional");
     tr.appendChild(avgTd);
     table.appendChild(tr);
     teamMeta.push({ vals: vals, avg: avg, tds: tds, avgTd: avgTd, tr: tr });
@@ -3259,33 +3424,49 @@ function markColumnBest(rows, ncols) {
 }
 
 // Mobile spread grids sort by "spread" (largest first) or "order" (speaking order), remembered on this device
-function chairSpreadSort() {
-  return LS.get("opd.spreadSort", "spread") === "order" ? "order" : "spread";
-}
-function chairSpreadSortToggle() {
-  var wrap = el("div", "spreadsort");
-  wrap.appendChild(el("span", null, "Sortieren nach"));
-  [
-    { key: "spread", label: "Spread" },
-    { key: "order", label: "Reihenfolge" },
-  ].forEach(function (o) {
-    var b = el("button", null, o.label);
+// Switch showing every option side by side, the current one highlighted; choices: [{label, value, title}]
+// folder: the desktop look, small folder tabs standing on the rule of a .dashtabs strip
+function choiceToggle(label, choices, current, onPick, folder) {
+  var wrap = el("div", "choicetoggle" + (folder ? " folder" : ""));
+  wrap.setAttribute("role", "group");
+  wrap.setAttribute("aria-label", label);
+  wrap.appendChild(el("span", null, label));
+  choices.forEach(function (c) {
+    var b = el("button", null, c.label);
     b.type = "button";
-    b.setAttribute("aria-pressed", String(o.key === chairSpreadSort()));
+    if (folder) b.tabIndex = -1;
+    if (c.title) b.title = c.title;
+    b.setAttribute("aria-pressed", String(c.value === current));
     b.addEventListener("click", function () {
-      LS.set("opd.spreadSort", o.key);
-      renderChair();
+      if (c.value !== current) onPick(c.value);
     });
     wrap.appendChild(b);
   });
   return wrap;
+}
+function chairSpreadSort() {
+  return LS.get("opd.spreadSort", "spread") === "order" ? "order" : "spread";
+}
+function chairSpreadSortToggle() {
+  return choiceToggle(
+    i18n("chair.sortBy"),
+    [
+      { label: i18n("common.spread"), value: "spread" },
+      { label: i18n("chair.sortOrder"), value: "order" },
+    ],
+    chairSpreadSort(),
+    function (v) {
+      LS.set("opd.spreadSort", v);
+      renderChair();
+    },
+  );
 }
 // Mobile spread grid (Rede/Team | Ø | n | ±), sorted by chairSpreadSort(); a tap opens the criteria breakdown as a row below
 function chairSpreadTable(rows, headLabel, teamOfRow, detailCells) {
   var table = el("table", "schnelltable schnellgrid chairspreads");
   var head = el("tr");
   head.appendChild(el("th", "l", headLabel));
-  head.appendChild(el("th", null, "Ø"));
+  head.appendChild(el("th", null, i18n("common.avg")));
   head.appendChild(el("th", null, "n"));
   head.appendChild(el("th", "schnellsum schnellgstart", "±"));
   table.appendChild(head);
@@ -3328,8 +3509,8 @@ function chairSpreadsSection(summary) {
       "button",
       "btn ghost chairrelease" + (spreadOpen ? " on" : ""),
       spreadOpen
-        ? "Dashboard für Wings freigegeben"
-        : "Dashboard für Wings gesperrt",
+        ? i18n("chair.dashboardShared")
+        : i18n("chair.dashboardLocked"),
     );
     rel.type = "button";
     rel.addEventListener("click", toggleSpreadOpen);
@@ -3337,16 +3518,14 @@ function chairSpreadsSection(summary) {
   }
   wrap.appendChild(chairSpreadSortToggle());
   var cells = summary.cells;
-  wrap.appendChild(el("h2", "chairsubhead", "Abweichungen - Reden"));
+  wrap.appendChild(el("h2", "chairsubhead", i18n("chair.spreadsSpeeches")));
   if (!summary.totals.length) {
-    wrap.appendChild(
-      el("p", "note", "Noch keine zwei vollständig bewerteten Reden."),
-    );
+    wrap.appendChild(el("p", "note", i18n("chair.noSpeechSpreads")));
   } else {
     wrap.appendChild(
       chairSpreadTable(
         summary.totals,
-        "Rede",
+        i18n("common.speech"),
         function (c) {
           return SPEAKERS[+c.key.slice(1)].team;
         },
@@ -3358,16 +3537,14 @@ function chairSpreadsSection(summary) {
       ),
     );
   }
-  wrap.appendChild(el("h2", "chairsubhead", "Abweichungen - Teampunkte"));
+  wrap.appendChild(el("h2", "chairsubhead", i18n("chair.spreadsTeams")));
   if (!summary.groupCells.length) {
-    wrap.appendChild(
-      el("p", "note", "Noch keine zwei vollständigen Teampunkte."),
-    );
+    wrap.appendChild(el("p", "note", i18n("chair.noTeamSpreads")));
   } else {
     wrap.appendChild(
       chairSpreadTable(
         summary.groupCells,
-        "Team",
+        i18n("common.team"),
         function (c) {
           return +c.key.charAt(1);
         },
@@ -3392,13 +3569,18 @@ function chairJuryRow(spec, actions) {
   var name = el("td", "l");
   name.appendChild(el("span", "dot " + (spec.online ? "on" : "off")));
   name.appendChild(document.createTextNode(" " + spec.name));
-  if (spec.offline) name.appendChild(el("span", "matrixname", "Offline"));
+  if (spec.offline)
+    name.appendChild(el("span", "matrixname", i18n("common.offline")));
   tr.appendChild(name);
   tr.appendChild(
     el(
       "td",
       spec.hidden ? "mt" : null,
-      spec.isChair ? "Chair" : spec.hidden ? "Trainee" : "Wing",
+      spec.isChair
+        ? i18n("role.chair")
+        : spec.hidden
+          ? i18n("role.trainee")
+          : i18n("role.wing"),
     ),
   );
   tr.appendChild(
@@ -3411,7 +3593,11 @@ function chairJuryRow(spec, actions) {
   if (!actions) return tr;
   var act = el("td");
   if (!spec.isChair) {
-    var b = el("button", "x", spec.hidden ? "Zu Wing" : "Zu Trainee");
+    var b = el(
+      "button",
+      "x",
+      spec.hidden ? i18n("jury.toWing") : i18n("jury.toTrainee"),
+    );
     b.type = "button";
     b.addEventListener("click", function () {
       confirmHiddenToggle(spec.id, spec.name, !spec.hidden);
@@ -3426,13 +3612,13 @@ function juryTable(actions) {
   var ids = Object.keys(peers);
   var offlineIds = Object.keys(offlineJudges);
   if (!ids.length && !offlineIds.length)
-    return el("p", "note", "Noch keine Jurierenden.");
+    return el("p", "note", i18n("jury.empty"));
   var table = el("table", "schnelltable schnellgrid chairjury");
   var head = el("tr");
-  head.appendChild(el("th", "l", "Name"));
-  head.appendChild(el("th", null, "Rolle"));
-  head.appendChild(el("th", "schnellsum schnellgstart", "Stand"));
-  if (actions) head.appendChild(el("th", null, "Aktionen"));
+  head.appendChild(el("th", "l", i18n("common.name")));
+  head.appendChild(el("th", null, i18n("common.role")));
+  head.appendChild(el("th", "schnellsum schnellgstart", i18n("jury.progress")));
+  if (actions) head.appendChild(el("th", null, i18n("jury.actions")));
   table.appendChild(head);
   ids.forEach(function (id) {
     var j = peers[id];
@@ -3474,13 +3660,15 @@ function juryTable(actions) {
 function juryCountLabel() {
   var n = visibleJudgeCount();
   var total = Object.keys(peers).length + Object.keys(offlineJudges).length;
-  return (
-    n +
-    (n === 1 ? " Jurierende:r" : " Jurierende") +
-    (total > n
-      ? ", " + (total - n) + " Trainee" + (total - n === 1 ? "" : "s")
-      : "")
-  );
+  var label = i18n(n === 1 ? "jury.countOne" : "jury.countMany", { n: n });
+  var trainees = total - n;
+  if (trainees > 0)
+    label +=
+      ", " +
+      i18n(trainees === 1 ? "jury.traineesOne" : "jury.traineesMany", {
+        n: trainees,
+      });
+  return label;
 }
 // Chair-only jury block of both room menus (desktop room panel and mobile Raum menu)
 function roomJurySection() {
@@ -3493,7 +3681,7 @@ function chairJurySection() {
   var wrap = el("div");
   wrap.appendChild(juryTable(true));
 
-  var ffr = el("button", "btn ghost", "Anzahl FFRs ändern");
+  var ffr = el("button", "btn ghost", i18n("free.change"));
   ffr.type = "button";
   ffr.addEventListener("click", openFreeSpeakersModal);
   wrap.appendChild(ffr);
@@ -3507,14 +3695,14 @@ function renderChair() {
   var sections = [
     {
       key: "spreads",
-      label: "Spreads",
+      label: i18n("chair.tabSpreads"),
       build: function () {
         return chairSpreadsSection(summary);
       },
     },
     {
       key: "result",
-      label: "Ergebnis",
+      label: i18n("chair.tabResult"),
       build: function () {
         var d = el("div");
         d.innerHTML = finalResultHTML(summary);
@@ -3526,14 +3714,14 @@ function renderChair() {
     sections.push(
       {
         key: "ballot",
-        label: "Ballot",
+        label: i18n("common.ballot"),
         build: function () {
           var d = el("div");
           var scrollHost = el("div");
           scrollHost.style.overflowX = "auto";
           scrollHost.appendChild(fullBallotTable(summary, true));
           d.appendChild(scrollHost);
-          var ot = el("button", "btn ghost", "Zu OpenTab wechseln");
+          var ot = el("button", "btn ghost", i18n("chair.toOpenTab"));
           ot.type = "button";
           ot.addEventListener("click", function () {
             showView("opentabm");
@@ -3543,7 +3731,7 @@ function renderChair() {
           return d;
         },
       },
-      { key: "jury", label: "Jury", build: chairJurySection },
+      { key: "jury", label: i18n("common.jury"), build: chairJurySection },
     );
   root.appendChild(dashTabbedSheet("chairm", sections, null, renderChair));
   applyPickedRow(root);
@@ -3700,13 +3888,13 @@ function renderDashChrome() {
   );
   visibleTabs.forEach(function (b, i) {
     if (b.dataset.tip === undefined) b.dataset.tip = b.title;
-    b.title = b.dataset.tip + " (Alt+" + (i + 1) + ")";
+    b.title = i18n("nav.tipWithShortcut", { tip: b.dataset.tip, n: i + 1 });
   });
 
   // Raum tab: the room code, folding open into the room panel
   var jury = document.getElementById("dashJury");
   jury.innerHTML = "";
-  var roomTab = el("button", "dashroom", "Raum " + ME.code);
+  var roomTab = el("button", "dashroom", i18n("room.title", { code: ME.code }));
   roomTab.type = "button";
   roomTab.id = "roomTab";
   roomTab.tabIndex = -1;
@@ -3766,14 +3954,14 @@ function renderRoomPanel() {
   p.textContent = "";
 
   var room = el("div", "roomsec");
-  room.appendChild(el("div", "roomlbl", "Raum"));
+  room.appendChild(el("div", "roomlbl", i18n("room.heading")));
   room.appendChild(roomLinkLine());
   p.appendChild(room);
 
   if (ME.is_chair) p.appendChild(roomJurySection());
 
   var foot = el("div", "roomfoot");
-  var leave = el("button", "roomleave", "Raum verlassen");
+  var leave = el("button", "roomleave", i18n("room.leave"));
   leave.type = "button";
   leave.tabIndex = -1;
   leave.addEventListener("click", function () {
@@ -4080,7 +4268,7 @@ function dashTraineeToggle() {
     renderDashboard();
   });
   lbl.appendChild(cb);
-  lbl.appendChild(document.createTextNode(" Spread inkl. Trainees"));
+  lbl.appendChild(document.createTextNode(" " + i18n("dash.includeTrainees")));
   return lbl;
 }
 
@@ -4092,21 +4280,25 @@ function dashSameTarget(a, b) {
 }
 
 // Reuses spreadOpen; opening it also gives wings a read-only dashboard
-function dashFreigebenButton() {
-  var dob = el(
-    "button",
-    "dashfrei" + (spreadOpen ? " on" : ""),
-    spreadOpen
-      ? "Für Wings / Trainees freigegeben"
-      : "Für Wings / Trainees gesperrt",
+function dashFreigebenToggle() {
+  return choiceToggle(
+    i18n("dash.share"),
+    [
+      {
+        label: i18n("dash.locked"),
+        value: false,
+        title: i18n("dash.lockedTip"),
+      },
+      {
+        label: i18n("dash.shared"),
+        value: true,
+        title: i18n("dash.sharedTip"),
+      },
+    ],
+    spreadOpen,
+    toggleSpreadOpen,
+    true,
   );
-  dob.type = "button";
-  dob.tabIndex = -1;
-  dob.title = spreadOpen
-    ? "Wings verlieren wieder den Zugriff auf das Dashboard"
-    : "Wings erhalten Lesezugriff auf das Dashboard (Spreads und Ballot)";
-  dob.addEventListener("click", toggleSpreadOpen);
-  return dob;
 }
 // Chair-only: releases or locks the spreads for wings (desktop Freigeben tab and the mobile Spreads tab)
 function toggleSpreadOpen() {
@@ -4168,28 +4360,10 @@ function dashTabbedSheet(viewKey, sections, aside, rerender) {
   return sheet;
 }
 
-// Dashboard aside: trainee toggle on Wertung, ballot actions on Ballot, Freigeben for the chair
-function dashDashboardAside(cur) {
+// Dashboard aside: Freigeben for the chair
+function dashDashboardAside() {
   var aside = el("div");
-  if (cur === "wertung") aside.appendChild(dashTraineeToggle());
-  if (cur === "ballot" && ME.is_chair) {
-    var addOfflineBtn = el("button", "exclbtn", "+ Offline-Juror:in");
-    addOfflineBtn.type = "button";
-    addOfflineBtn.tabIndex = -1;
-    addOfflineBtn.addEventListener("click", addOfflineJudgeAndOpenPanel);
-    aside.appendChild(addOfflineBtn);
-    var exportBtn = el("button", "exclbtn", "Ballot exportieren");
-    exportBtn.type = "button";
-    exportBtn.tabIndex = -1;
-    exportBtn.addEventListener("click", function () {
-      // Skip past the Notizen tab straight to the OpenTab part
-      dashSectionByView.opentab = otState.ballot ? "ballot" : "connect";
-      setDashboardView("opentab");
-      render();
-    });
-    aside.appendChild(exportBtn);
-  }
-  if (ME.is_chair) aside.appendChild(dashFreigebenButton());
+  if (ME.is_chair) aside.appendChild(dashFreigebenToggle());
   return aside;
 }
 
@@ -4209,6 +4383,37 @@ function dashHotCats(spreadSummary, keys, full) {
     .join(", ");
 }
 
+// Row order of the Wertung table, remembered on this device: "team", "spread" (largest first) or "order" (speaking order)
+function dashWertungSort() {
+  var v = LS.get("opd.dashWertungSort", "team");
+  return v === "spread" || v === "order" ? v : "team";
+}
+// Controls standing on the Wertung table: the row orders as small folder tabs, the trainee toggle on the right
+function dashWertungControls() {
+  var bar = el("div", "dashwcontrols");
+  var group = el("div", "dashwtabs");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", i18n("chair.sortBy"));
+  [
+    { label: i18n("dash.sortTeam"), value: "team" },
+    { label: i18n("dash.sortSpread"), value: "spread" },
+    { label: i18n("dash.sortOrder"), value: "order" },
+  ].forEach(function (c) {
+    var b = el("button", null, c.label);
+    b.type = "button";
+    b.tabIndex = -1;
+    b.setAttribute("aria-pressed", String(c.value === dashWertungSort()));
+    b.addEventListener("click", function () {
+      LS.set("opd.dashWertungSort", c.value);
+      renderDashboard();
+    });
+    group.appendChild(b);
+  });
+  bar.appendChild(group);
+  bar.appendChild(dashTraineeToggle());
+  return bar;
+}
+
 // Wertung tab: one row per speech and team group with each judge's total, Ø, spread and flagged categories;
 // clicking a row toggles its Wertungsvergleich below it
 function dashWertungTable(summary, spreadSummary) {
@@ -4216,13 +4421,13 @@ function dashWertungTable(summary, spreadSummary) {
   var ncols = chairFirst.length + 4;
   var table = el("table", "ballottable schnelltable schnellgrid dashwtable");
   var head = el("tr");
-  head.appendChild(el("th", "l", "Rede / Teamkategorie"));
+  head.appendChild(el("th", "l", i18n("dash.speechOrCategory")));
   chairFirst.forEach(function (id) {
     head.appendChild(el("th", null, summary.nameOf(id)));
   });
-  head.appendChild(el("th", "schnellsum schnellgstart", "Ø"));
-  head.appendChild(el("th", "schnellsum", "Spread"));
-  head.appendChild(el("th", "l dashhot", "Auffällig"));
+  head.appendChild(el("th", "schnellsum schnellgstart", i18n("common.avg")));
+  head.appendChild(el("th", "schnellsum", i18n("common.spread")));
+  head.appendChild(el("th", "l dashhot", i18n("dash.notable")));
   table.appendChild(head);
 
   function fullRow(cls, text) {
@@ -4262,81 +4467,113 @@ function dashWertungTable(summary, spreadSummary) {
     }
   }
 
-  [0, 1, null].forEach(function (t) {
-    var teamCls = teamClass(t);
-    var speakers = activeSpeakerIndices().filter(function (s) {
-      return teamOf(s) === t;
+  function speakerSpec(s) {
+    var avg = summary.speakerRows[s].avg;
+    return {
+      target: { kind: "speaker", s: s },
+      cls: teamClass(teamOf(s)) + (deductionLevel(s) ? " deducted" : ""),
+      label: speakerLabel(s),
+      cellFor: function (id) {
+        var v = summary.remoteTotal(id, s);
+        return {
+          text: v === null ? "-" : String(v),
+          cls: summary.includedFor(id, "s" + s) ? null : "trainee",
+        };
+      },
+      avg: avg === null ? "-" : avg.toFixed(1),
+      spread: spreadOfKey(spreadSummary.totals, "s" + s),
+      hotKeys: CRITERIA.map(function (c) {
+        return "s" + s + "/" + c.key;
+      }),
+      detail: function () {
+        return dashBallotTable(summary, s);
+      },
+    };
+  }
+  function teamSpec(t, g) {
+    var cats = g.cats.map(function (i) {
+      return TEAMCATS[i];
     });
-    if (t === null && !speakers.length) return;
-    table.appendChild(
-      fullRow("dashwgrp " + teamCls, t === null ? "Fraktionsfrei" : TEAMS[t]),
-    );
-    speakers.forEach(function (s) {
-      var avg = summary.speakerRows[s].avg;
-      addRow({
-        target: { kind: "speaker", s: s },
-        cls: teamCls + (deductionLevel(s) ? " deducted" : ""),
-        label: speakerLabel(s),
-        cellFor: function (id) {
-          var v = summary.remoteTotal(id, s);
-          return {
-            text: v === null ? "-" : String(v),
-            cls: summary.includedFor(id, "s" + s) ? null : "trainee",
-          };
-        },
-        avg: avg === null ? "-" : avg.toFixed(1),
-        spread: spreadOfKey(spreadSummary.totals, "s" + s),
-        hotKeys: CRITERIA.map(function (c) {
-          return "s" + s + "/" + c.key;
-        }),
-        detail: function () {
-          return dashBallotTable(summary, s);
-        },
+    var key = "t" + t + "/grp-" + TEAMS[t] + " - " + g.label;
+    var gc = summary.groupCells.filter(function (x) {
+      return x.key === key;
+    })[0];
+    return {
+      target: { kind: "team", t: t, grp: g.label },
+      cls: teamClass(t) + " dashwteam",
+      // Only the team order has a heading that names the team
+      label:
+        sort === "team"
+          ? g.label
+          : i18n("dash.groupOfTeam", { group: g.label, team: TEAMS[t] }),
+      cellFor: function (id) {
+        // Offline judges only have a team total
+        if (isOfflineId(id)) return { text: i18n("common.notAvailable") };
+        var sum = 0,
+          complete = true;
+        cats.forEach(function (c) {
+          var v = (remote[id] || {})[kk("t" + t, c.key)];
+          if (v === undefined) complete = false;
+          else sum += v;
+        });
+        return {
+          text: complete ? String(sum) : "-",
+          cls: summary.includedFor(id, "t" + t) ? null : "trainee",
+        };
+      },
+      avg: gc ? gc.avg.toFixed(1) : "-",
+      spread: spreadOfKey(spreadSummary.groupCells, key),
+      hotKeys: cats.map(function (c) {
+        return "t" + t + "/" + c.key;
+      }),
+      detail: function () {
+        return dashTeamBallotTable(summary, t, g.label);
+      },
+    };
+  }
+  function addGroup(cls, title, specs) {
+    if (!specs.length) return;
+    table.appendChild(fullRow("dashwgrp" + (cls ? " " + cls : ""), title));
+    // Rows without a spread yet go last, ties keep the speaking order
+    if (sort === "spread")
+      specs.sort(function (a, b) {
+        return (
+          (b.spread === null ? -1 : b.spread) -
+          (a.spread === null ? -1 : a.spread)
+        );
       });
+    specs.forEach(addRow);
+  }
+
+  var sort = dashWertungSort();
+  var speakerSpecs = activeSpeakerIndices().map(speakerSpec);
+  var teamSpecs = [0, 1].map(function (t) {
+    return TEAMGROUPS_INFO.map(function (g) {
+      return teamSpec(t, g);
     });
   });
-  // Team points below the speeches, one block per team
-  [0, 1].forEach(function (t) {
-    var teamCls = teamClass(t);
-    table.appendChild(fullRow("dashwgrp " + teamCls, "Teampunkte " + TEAMS[t]));
-    TEAMGROUPS_INFO.forEach(function (g) {
-      var cats = g.cats.map(function (i) {
-        return TEAMCATS[i];
-      });
-      var key = "t" + t + "/grp-" + TEAMS[t] + " - " + g.label;
-      var gc = summary.groupCells.filter(function (x) {
-        return x.key === key;
-      })[0];
-      addRow({
-        target: { kind: "team", t: t, grp: g.label },
-        cls: teamCls + " dashwteam",
-        label: g.label,
-        cellFor: function (id) {
-          // Offline judges only have a team total
-          if (isOfflineId(id)) return { text: "n.a." };
-          var sum = 0,
-            complete = true;
-          cats.forEach(function (c) {
-            var v = (remote[id] || {})[kk("t" + t, c.key)];
-            if (v === undefined) complete = false;
-            else sum += v;
-          });
-          return {
-            text: complete ? String(sum) : "-",
-            cls: summary.includedFor(id, "t" + t) ? null : "trainee",
-          };
-        },
-        avg: gc ? gc.avg.toFixed(1) : "-",
-        spread: spreadOfKey(spreadSummary.groupCells, key),
-        hotKeys: cats.map(function (c) {
-          return "t" + t + "/" + c.key;
+  // Team points always stay below the speeches, whatever the order
+  if (sort === "team") {
+    [0, 1, null].forEach(function (t) {
+      addGroup(
+        teamClass(t),
+        t === null ? i18n("team.free") : TEAMS[t],
+        speakerSpecs.filter(function (spec) {
+          return teamOf(spec.target.s) === t;
         }),
-        detail: function () {
-          return dashTeamBallotTable(summary, t, g.label);
-        },
-      });
+      );
     });
-  });
+    [0, 1].forEach(function (t) {
+      addGroup(
+        teamClass(t),
+        i18n("common.teamPointsOf", { team: TEAMS[t] }),
+        teamSpecs[t],
+      );
+    });
+  } else {
+    addGroup("", i18n("common.speeches"), speakerSpecs);
+    addGroup("", i18n("common.teamPoints"), teamSpecs[0].concat(teamSpecs[1]));
+  }
   return table;
 }
 
@@ -4370,8 +4607,8 @@ function dashComparisonTable(summary, spec) {
       el("th", isHiddenId(id) ? "trainee" : null, summary.nameOf(id)),
     );
   });
-  head.appendChild(el("th", "schnellsum schnellgstart", "Ø"));
-  head.appendChild(el("th", "schnellsum", "Spread"));
+  head.appendChild(el("th", "schnellsum schnellgstart", i18n("common.avg")));
+  head.appendChild(el("th", "schnellsum", i18n("common.spread")));
   table.appendChild(head);
 
   function counts(id) {
@@ -4394,7 +4631,11 @@ function dashComparisonTable(summary, spec) {
         el(
           "td",
           isHiddenId(id) ? "trainee" : null,
-          v === undefined ? (isOfflineId(id) ? "n.a." : "-") : String(v),
+          v === undefined
+            ? isOfflineId(id)
+              ? i18n("common.notAvailable")
+              : "-"
+            : String(v),
         ),
       );
       if (counts(id) && v !== undefined) vals.push(v);
@@ -4420,7 +4661,11 @@ function dashComparisonTable(summary, spec) {
       el(
         "td",
         "tot" + (isHiddenId(id) ? " trainee" : ""),
-        v === null ? (isOfflineId(id) ? "n.a." : "-") : String(v),
+        v === null
+          ? isOfflineId(id)
+            ? i18n("common.notAvailable")
+            : "-"
+          : String(v),
       ),
     );
     if (counts(id) && v !== null) totVals.push(v);
@@ -4453,9 +4698,9 @@ function spreadOfKey(list, key) {
 function dashBallotTable(summary, s) {
   return dashComparisonTable(summary, {
     target: "s" + s,
-    rowHead: "Kategorie",
+    rowHead: i18n("common.category"),
     rows: CRITERIA,
-    totalLabel: "Gesamt",
+    totalLabel: i18n("common.total"),
     totalFor: function (id) {
       return summary.remoteTotal(id, s);
     },
@@ -4463,7 +4708,7 @@ function dashBallotTable(summary, s) {
     extraRow: function (ncols) {
       if (deductionPoints(s) <= 0) return null;
       var dedTr = el("tr", "deducted");
-      dedTr.appendChild(el("td", "l", "Abzug"));
+      dedTr.appendChild(el("td", "l", i18n("deduction.single")));
       var dedFiller = el("td", null, "");
       dedFiller.setAttribute("colspan", String(ncols));
       dedTr.appendChild(dedFiller);
@@ -4482,9 +4727,9 @@ function dashTeamBallotTable(summary, t, grp) {
   });
   return dashComparisonTable(summary, {
     target: "t" + t,
-    rowHead: "Kategorie",
+    rowHead: i18n("common.category"),
     rows: cats,
-    totalLabel: "Summe " + grp,
+    totalLabel: i18n("common.sumOf", { group: grp }),
     // A group's sum only counts once every category in it is scored
     totalFor: function (id) {
       var sum = 0,
@@ -4505,19 +4750,17 @@ function dashTeamBallotTable(summary, t, grp) {
 
 // Desktop keyboard shortcut cheat sheet
 var SHORTCUTS = [
-  ["Bild ↑ / Bild ↓", "Vorherigen / nächsten Tab auswählen"],
-  ["Alt + 1 – 9", "Zu Tab springen"],
-  ["Alt halten", "Shortcuts anzeigen"],
-  ["Alt + , / Alt + .", "Vorherige / nächste Rede / Unterseite auswählen"],
-  [
-    "Alt + I",
-    "Von Einzelrede zu den Interaktionen der Gegenseite (Teampunkte) und zurück springen",
-  ],
-  ["Alt + T", "Timer öffnen/schließen"],
-  ["Tab", "Zum nächsten Textfeld springen"],
-  ["Enter", "Punkte übernehmen und zum nächsten Feld springen"],
-  ["Esc", "Popup schließen"],
-  ["?", "Diese Übersicht öffnen"],
+  [i18n("shortcut.tabsKeys"), i18n("shortcut.tabs")],
+  [i18n("shortcut.tabNumberKeys"), i18n("shortcut.tabNumber")],
+  [i18n("shortcut.showKeys"), i18n("shortcut.show")],
+  [i18n("shortcut.speechKeys"), i18n("shortcut.speech")],
+  [i18n("shortcut.swapKeys"), i18n("shortcut.swap")],
+  [i18n("shortcut.timerKeys"), i18n("shortcut.timer")],
+  [i18n("shortcut.nextFieldKeys"), i18n("shortcut.nextField")],
+  [i18n("shortcut.commitKeys"), i18n("shortcut.commit")],
+  [i18n("shortcut.arrowKeys"), i18n("shortcut.arrows")],
+  [i18n("shortcut.closeKeys"), i18n("shortcut.close")],
+  [i18n("shortcut.helpKeys"), i18n("shortcut.help")],
 ];
 // Settings view's Info tab: shortcuts and legal links side by side
 function buildInfoSection() {
@@ -4531,7 +4774,11 @@ function buildInfoSection() {
 
   // Static and read-only, so built as an HTML string in the schnellgrid look
   var h = [
-    '<table class="schnelltable schnellgrid shortcuttable"><tr><th class="l">Taste</th><th class="l">Funktion</th></tr>',
+    '<table class="schnelltable schnellgrid shortcuttable"><tr><th class="l">' +
+      esc(i18n("shortcut.key")) +
+      '</th><th class="l">' +
+      esc(i18n("shortcut.function")) +
+      "</th></tr>",
   ];
   SHORTCUTS.forEach(function (sc) {
     h.push(
@@ -4545,7 +4792,7 @@ function buildInfoSection() {
   h.push("</table>");
   var list = el("div");
   list.innerHTML = h.join("");
-  column("Tastenkürzel", list);
+  column(i18n("shortcut.heading"), list);
 
   function newTabLink(label, href) {
     var a = el("a", null, label);
@@ -4555,36 +4802,36 @@ function buildInfoSection() {
     return a;
   }
   var about = el("div", "infocredit");
-  about.appendChild(
-    el("p", null, "Mittelmaß 2.0 ist freie Software unter MIT-Lizenz."),
-  );
-  about.appendChild(el("p", null, "Entwickelt von:"));
+  about.appendChild(el("p", null, i18n("info.freeSoftware")));
+  about.appendChild(el("p", null, i18n("info.developedBy")));
   var devs = el("ul");
   ["Jonathan Krapp"].forEach(function (name) {
     devs.appendChild(el("li", null, name));
   });
   about.appendChild(devs);
   var basis = el("p");
-  basis.appendChild(document.createTextNode("Auf Basis des "));
-  basis.appendChild(
+  appendI18nWithNode(
+    basis,
+    "info.basedOn",
+    "link",
     newTabLink(
-      "OPD-Regelwerks der OPD-Regelkommission der Streitkultur e.V.",
+      i18n("info.rulebook"),
       "https://www.streitkultur.net/debattieren/opd-service/",
     ),
   );
   about.appendChild(basis);
   // Same heading style as the column titles; not first in its column, so it gets the divider above
-  about.appendChild(el("h2", "shortcutsub", "Links"));
+  about.appendChild(el("h2", "shortcutsub", i18n("info.links")));
   var links = el("div", "settingslinks");
   [
-    ["Impressum", "/impressum"],
-    ["Lizenz", "/license"],
-    ["GitHub", "https://github.com/JKRPP/Mittelmass"],
+    [i18n("legal.imprint"), "/impressum"],
+    [i18n("legal.license"), "/license"],
+    [i18n("legal.github"), "https://github.com/JKRPP/Mittelmass"],
   ].forEach(function (l) {
     links.appendChild(newTabLink(l[0], l[1]));
   });
   about.appendChild(links);
-  column("Über", about);
+  column(i18n("info.about"), about);
   return wrap;
 }
 
@@ -4611,16 +4858,29 @@ function settingsCycleIcon(label, choices, current, onPick) {
     onPick(choices[(idx + 1) % choices.length].value);
   });
 }
+// The three ways to enter scores, shared by the desktop input and mobile keypad settings
+function gradeModeChoices() {
+  return [
+    { label: i18n("settings.inputPoints"), value: "", icon: "set-punkte" },
+    {
+      label: i18n("settings.inputGrades"),
+      value: "numbers",
+      icon: "set-noten",
+    },
+    {
+      label: i18n("settings.inputLetters"),
+      value: "letters",
+      icon: "set-letters",
+    },
+  ];
+}
 function gradeInputModeIcon(label, kind) {
   return settingsCycleIcon(
     label,
-    [
-      { label: "Punkte", value: false, icon: "set-punkte" },
-      { label: "Noten", value: true, icon: "set-noten" },
-    ],
+    gradeModeChoices(),
     gradeInputMode(kind),
-    function (on) {
-      setGradeInputMode(kind, on);
+    function (mode) {
+      setGradeInputMode(kind, mode);
       render();
     },
   );
@@ -4628,10 +4888,18 @@ function gradeInputModeIcon(label, kind) {
 // Settings icons shared by the desktop settings view and the mobile Raum menu; after() repaints whichever shows them
 function themeSettingIcon(after) {
   return settingsCycleIcon(
-    "Design",
+    i18n("settings.theme"),
     [
-      { label: "Hell", value: "light", icon: "set-theme-light" },
-      { label: "Dunkel", value: "dark", icon: "set-theme-dark" },
+      {
+        label: i18n("settings.themeLight"),
+        value: "light",
+        icon: "set-theme-light",
+      },
+      {
+        label: i18n("settings.themeDark"),
+        value: "dark",
+        icon: "set-theme-dark",
+      },
     ],
     LS.get("opd.theme", "light"),
     function (t) {
@@ -4640,12 +4908,27 @@ function themeSettingIcon(after) {
     },
   );
 }
+function languageSettingIcon() {
+  return settingsCycleIcon(
+    i18n("settings.language"),
+    [
+      { label: i18n("settings.languageDe"), value: "de", icon: "set-lang-de" },
+      { label: i18n("settings.languageEn"), value: "en", icon: "set-lang-en" },
+    ],
+    LANG,
+    setLanguage,
+  );
+}
 function timerCountSettingIcon(after) {
   return settingsCycleIcon(
-    "Timer",
+    i18n("timer.title"),
     [
-      { label: "hochzählen", value: true, icon: "set-timer-up" },
-      { label: "herunterzählen", value: false, icon: "set-timer-down" },
+      { label: i18n("settings.countUp"), value: true, icon: "set-timer-up" },
+      {
+        label: i18n("settings.countDown"),
+        value: false,
+        icon: "set-timer-down",
+      },
     ],
     timerCountUp(),
     function (up) {
@@ -4656,7 +4939,7 @@ function timerCountSettingIcon(after) {
 }
 function bellVoiceSettingIcon(after) {
   return settingsCycleIcon(
-    "Zeitsignal",
+    i18n("settings.bell"),
     Object.keys(BELL_VOICES).map(function (k) {
       return { label: BELL_VOICES[k].label, value: k, icon: "set-bell-" + k };
     }),
@@ -4672,10 +4955,14 @@ function bellVoiceSettingIcon(after) {
 // Mobile Raum menu, chair only; desktop has offlineOrderToggle() for the same setting
 function offlineOrderSettingIcon(after) {
   return settingsCycleIcon(
-    "Offline-Eingabe",
+    i18n("settings.offlineOrder"),
     [
-      { label: "pro Juror:in", value: "judge", icon: "set-offline-judge" },
-      { label: "pro Rede", value: "speech", icon: "sheet" },
+      {
+        label: i18n("settings.perJudge"),
+        value: "judge",
+        icon: "set-offline-judge",
+      },
+      { label: i18n("settings.perSpeech"), value: "speech", icon: "sheet" },
     ],
     offlineEntryOrder(),
     function (order) {
@@ -4688,12 +4975,12 @@ function offlineOrderSettingIcon(after) {
 }
 // Confirms first, since it sits in a row of harmless toggles
 function leaveSettingIcon() {
-  return settingsIconButton("set-leave", "Raum verlassen", function () {
+  return settingsIconButton("set-leave", i18n("room.leave"), function () {
     closeMenu();
     openConfirmModal({
-      title: "Raum verlassen?",
-      text: "Deine Eingaben bleiben gespeichert. Du kannst dem Raum über die Startseite wieder beitreten.",
-      confirmLabel: "Raum verlassen",
+      title: i18n("room.leaveTitle"),
+      text: i18n("room.leaveText"),
+      confirmLabel: i18n("room.leave"),
       onConfirm: leaveRoom,
     });
   });
@@ -4709,19 +4996,24 @@ function renderSettings() {
       [
         {
           key: "allgemein",
-          label: "Einstellungen",
+          label: i18n("settings.title"),
           build: function () {
             var grid = el("div", "settingsgrid");
             grid.appendChild(themeSettingIcon(render));
-            grid.appendChild(gradeInputModeIcon("Redepunkte", "speaker"));
-            grid.appendChild(gradeInputModeIcon("Teampunkte", "team"));
+            grid.appendChild(languageSettingIcon());
+            grid.appendChild(
+              gradeInputModeIcon(i18n("common.speakerPoints"), "speaker"),
+            );
+            grid.appendChild(
+              gradeInputModeIcon(i18n("common.teamPoints"), "team"),
+            );
             grid.appendChild(timerCountSettingIcon(render));
             grid.appendChild(bellVoiceSettingIcon(render));
             // One-shot action, no state to show
             grid.appendChild(
               settingsIconButton(
                 "set-colwidths",
-                "Spaltenbreiten zurücksetzen",
+                i18n("settings.resetColumns"),
                 resetBlattColWidths,
               ),
             );
@@ -4731,7 +5023,7 @@ function renderSettings() {
         },
         {
           key: "info",
-          label: "Info",
+          label: i18n("info.title"),
           build: buildInfoSection,
         },
       ],
@@ -4769,14 +5061,8 @@ function openFreeSpeakersModal() {
   input.select();
 }
 function buildFreeSpeakersBox(box) {
-  box.appendChild(el("h2", null, "Fraktionsfreie Reden"));
-  box.appendChild(
-    el(
-      "p",
-      "note",
-      "Standardwert 3. Entfernte FFRs werden versteckt, Punktzahlen bleiben erhalten.",
-    ),
-  );
+  box.appendChild(el("h2", null, i18n("free.title")));
+  box.appendChild(el("p", "note", i18n("free.note")));
 
   var input = el("input", "modalinput");
   input.type = "number";
@@ -4791,13 +5077,12 @@ function buildFreeSpeakersBox(box) {
   box.appendChild(err);
 
   var actions = el("div", "modalactions");
-  var saveBtn = el("button", "btn", "Speichern");
+  var saveBtn = el("button", "btn", i18n("common.save"));
   saveBtn.type = "button";
   saveBtn.addEventListener("click", function () {
     var n = Math.round(Number(input.value));
     if (!isFinite(n) || n < 3 || n > MAX_FREE_SPEAKERS) {
-      err.textContent =
-        "Bitte eine Zahl zwischen 3 und " + MAX_FREE_SPEAKERS + " eingeben.";
+      err.textContent = i18n("free.errRange", { max: MAX_FREE_SPEAKERS });
       return;
     }
     freeSpeakerCount = n;
@@ -4814,7 +5099,7 @@ function buildFreeSpeakersBox(box) {
       { method: "POST" },
     ).catch(function () {});
   });
-  var cancelBtn = el("button", "btn ghost", "Abbrechen");
+  var cancelBtn = el("button", "btn ghost", i18n("common.cancel"));
   cancelBtn.type = "button";
   cancelBtn.addEventListener("click", function () {
     closeModal("freeSpeakersModal");
@@ -4838,13 +5123,13 @@ function dashEinzelTable(summary) {
     var a = fmt(Math.abs(v), dec);
     return v > 0 ? "+" + a : v < 0 ? "−" + a : "±" + a;
   }
-  // Compact wording for this table: "Reg"/"Opp" and "FFR"
-  var TEAM_ABBR = ["Reg", "Opp"];
+  // Compact wording for this table: short team names and free speeches, full team speech names
+  var TEAM_ABBR = TEAMS.map(shortLabel);
   function abbr(text) {
     return text
-      .replace("Regierung", "Reg")
-      .replace("Opposition", "Opp")
-      .replace("Fraktionsfreie Rede", "FFR");
+      .replace(i18n("team.gov"), i18n("team.govShort"))
+      .replace(i18n("team.opp"), i18n("team.oppShort"))
+      .replace(i18n("speech.free"), i18n("speech.freeShort"));
   }
   // Highest score among the pool's speech indices, or null
   function bestOf(pool, scoreOf) {
@@ -4927,7 +5212,7 @@ function dashEinzelTable(summary) {
   var tr0 = summary.teamRows[0],
     tr1 = summary.teamRows[1];
   cols.push({
-    name: "Panel (Ø)",
+    name: i18n("dash.panel"),
     panel: true,
     v: verdict({
       // The Ballot's Gesamt Ø, partial while a team speech has no score from anyone
@@ -5009,12 +5294,12 @@ function dashEinzelTable(summary) {
     });
   });
   line(
-    "Sieg",
+    i18n("dash.win"),
     function (c) {
       if (!c.v.complete) return "-";
       var star = c.v.prov ? " *" : "";
       if (c.v.winner === null)
-        return el("span", "dashtie", "Gleichstand" + star);
+        return el("span", "dashtie", i18n("dash.tie") + star);
       return el(
         "span",
         "dashwinner " + teamClass(c.v.winner),
@@ -5023,7 +5308,7 @@ function dashEinzelTable(summary) {
     },
     true,
   );
-  line("Abstand", function (c) {
+  line(i18n("dash.margin"), function (c) {
     return c.v.complete
       ? el(
           "span",
@@ -5043,20 +5328,20 @@ function dashEinzelTable(summary) {
       signed(d, c.v.r.dec) + (c.v.prov ? " *" : ""),
     );
   }
-  line("diff. Reden", function (c) {
+  line(i18n("dash.diffSpeeches"), function (c) {
     return part(c, "spk");
   });
-  line("diff. Teampunkte", function (c) {
+  line(i18n("dash.diffTeamPoints"), function (c) {
     return part(c, "tp");
   });
   line(
-    "Beste Rede",
+    i18n("dash.bestSpeech"),
     function (c) {
       return speechCell(c.v.best, c.v.r.dec);
     },
     true,
   );
-  line("Beste Rede ohne Sieger", function (c) {
+  line(i18n("dash.bestSpeechNoWinner"), function (c) {
     return speechCell(c.v.bestEx, c.v.r.dec);
   });
   return table;
@@ -5086,7 +5371,7 @@ function renderDashboard() {
     [
       {
         key: "einzel",
-        label: "Einzelergebnisse",
+        label: i18n("dash.tabSingle"),
         build: function () {
           var scrollHost = el("div");
           scrollHost.style.overflowX = "auto";
@@ -5096,14 +5381,17 @@ function renderDashboard() {
       },
       {
         key: "wertung",
-        label: "Wertung",
+        label: i18n("dash.tabScores"),
         build: function () {
-          return dashWertungTable(summary, spreadSummary);
+          var wrap = el("div");
+          wrap.appendChild(dashWertungControls());
+          wrap.appendChild(dashWertungTable(summary, spreadSummary));
+          return wrap;
         },
       },
       {
         key: "ballot",
-        label: "Ballot",
+        label: i18n("common.ballot"),
         build: function () {
           var scrollHost = el("div");
           scrollHost.style.overflowX = "auto";
@@ -5160,8 +5448,8 @@ function schnellNumberInput(opts) {
   return inp;
 }
 
-// Grade-mode counterpart to schnellNumberInput with the same opts, restricted to grade characters
-function gradeTextInput(opts) {
+// Grade-mode counterpart to schnellNumberInput with the same opts, restricted to the mode's grade characters
+function gradeTextInput(opts, mode) {
   opts = opts || {};
   var inp = el(
     "input",
@@ -5175,7 +5463,11 @@ function gradeTextInput(opts) {
     inp.select();
   });
   inp.addEventListener("input", function () {
-    var clean = inp.value.replace(/[^1-6+-]/g, "").slice(0, 2);
+    var clean =
+      mode === "letters"
+        ? inp.value.toUpperCase().replace(/[^A-F+-]/g, "")
+        : inp.value.replace(/[^1-6+-]/g, "");
+    clean = clean.slice(0, 2);
     if (clean !== inp.value) inp.value = clean;
   });
   inp.addEventListener("keydown", function (e) {
@@ -5212,14 +5504,14 @@ function commitScoreField(inp, max, target, criterion, kind, refresh) {
 
 // Speaker criteria use the 0-20 Notenskala; in grade mode the cell shows the grade mark itself
 function schnellSpeakerInput(s, c) {
+  var grade = gradeInputMode("speaker");
   // Grid cells size the field, so no fixed width
-  var inp = gradeInputMode("speaker")
-    ? gradeTextInput({ width: false })
+  var inp = grade
+    ? gradeTextInput({ width: false }, grade)
     : schnellNumberInput({ width: false });
   function refresh() {
     var v = sget(s, c);
-    inp.value =
-      v === null ? "" : gradeInputMode("speaker") ? gradeMarkFor(v) : String(v);
+    inp.value = v === null ? "" : grade ? gradeMarkFor(v, grade) : String(v);
     updateSchnellSpeakerRow(s);
   }
   refresh();
@@ -5232,17 +5524,14 @@ function schnellSpeakerInput(s, c) {
 // Team categories use their own point scale (e.g. 0-25)
 function schnellTeamInput(t, catIdx) {
   var cat = TEAMCATS[catIdx];
-  var inp = gradeInputMode("team")
-    ? gradeTextInput({ width: false })
+  var grade = gradeInputMode("team");
+  var inp = grade
+    ? gradeTextInput({ width: false }, grade)
     : schnellNumberInput({ width: false });
   function refresh() {
     var v = tget(t, catIdx);
     inp.value =
-      v === null
-        ? ""
-        : gradeInputMode("team")
-          ? gradeMarkFor(v, cat.max)
-          : String(v);
+      v === null ? "" : grade ? gradeMarkFor(v, grade, cat.max) : String(v);
     updateSchnellTeamRow(t);
   }
   refresh();
@@ -5304,7 +5593,7 @@ function schnellSpeakerRow(s, teamCls) {
     );
     abBtn.type = "button";
     abBtn.tabIndex = -1;
-    abBtn.title = "Abzüge ändern";
+    abBtn.title = i18n("deduction.change");
     abBtn.addEventListener("click", function () {
       var lvl = deductionLevel(s);
       setDeduction(s, lvl === "" ? "small" : lvl === "small" ? "big" : "");
@@ -5328,12 +5617,14 @@ function schnellSpeakerRow(s, teamCls) {
 function schnellSpeakerTable() {
   var table = el("table", "schnelltable schnellgrid schnelltable-speaker");
   var head = el("tr");
-  head.appendChild(el("th", "l", "Rede"));
+  head.appendChild(el("th", "l", i18n("common.speech")));
   CRITERIA.forEach(function (c) {
     head.appendChild(el("th", "schnellcrit", c.label));
   });
   // Ab = deduction; Σ = the speech's points after it
-  head.appendChild(el("th", "schnellsum schnellgstart", "Ab"));
+  head.appendChild(
+    el("th", "schnellsum schnellgstart", i18n("deduction.short")),
+  );
   head.appendChild(el("th", "schnellsum", "Σ"));
   table.appendChild(head);
 
@@ -5347,7 +5638,7 @@ function schnellSpeakerTable() {
 function schnellTeamTable() {
   var table = el("table", "schnelltable schnellgrid");
   var head1 = el("tr");
-  var teamTh = el("th", "l", "Team");
+  var teamTh = el("th", "l", i18n("common.team"));
   teamTh.setAttribute("rowspan", "2");
   head1.appendChild(teamTh);
   TEAMGROUPS_INFO.forEach(function (g) {
@@ -5355,7 +5646,7 @@ function schnellTeamTable() {
     th.setAttribute("colspan", String(g.cats.length));
     head1.appendChild(th);
   });
-  var summeTh = el("th", "schnellgstart schnellsum", "Summe");
+  var summeTh = el("th", "schnellgstart schnellsum", i18n("common.sum"));
   summeTh.setAttribute("colspan", "3");
   head1.appendChild(summeTh);
   table.appendChild(head1);
@@ -5367,13 +5658,17 @@ function schnellTeamTable() {
       var th = el("th", "schnellsub" + (i === 0 ? " schnellgstart" : ""));
       th.appendChild(document.createTextNode(cat.label));
       th.appendChild(el("br"));
-      th.appendChild(document.createTextNode("(max " + cat.max + ")"));
+      th.appendChild(
+        document.createTextNode(i18n("common.max", { max: cat.max })),
+      );
       head2.appendChild(th);
     });
   });
-  head2.appendChild(el("th", "schnellsub schnellgstart schnellsum", "Team"));
-  head2.appendChild(el("th", "schnellsub schnellsum", "Reden"));
-  head2.appendChild(el("th", "schnellsub schnellsum", "Gesamt"));
+  head2.appendChild(
+    el("th", "schnellsub schnellgstart schnellsum", i18n("common.team")),
+  );
+  head2.appendChild(el("th", "schnellsub schnellsum", i18n("common.speeches")));
+  head2.appendChild(el("th", "schnellsub schnellsum", i18n("common.total")));
   table.appendChild(head2);
 
   TEAMS.forEach(function (tm, t) {
@@ -5438,9 +5733,9 @@ function renderSchnell() {
   // One page without a tab strip: speeches then team points, so Enter flows from one into the other
   var sheet = el("div", "dashsheet");
   var body = el("div", "dashtabbody");
-  body.appendChild(el("h2", "dashsubhead", "Reden"));
+  body.appendChild(el("h2", "dashsubhead", i18n("common.speeches")));
   body.appendChild(schnellSpeakerTable());
-  body.appendChild(el("h2", "dashsubhead", "Teampunkte"));
+  body.appendChild(el("h2", "dashsubhead", i18n("common.teamPoints")));
   body.appendChild(schnellTeamTable());
   sheet.appendChild(body);
   root.appendChild(sheet);
@@ -5479,13 +5774,14 @@ function focusNextByTabIndex(inp) {
   if (next) next.focus();
   return !!next;
 }
-// onNext (mobile): also moves on by itself once no further digit fits under max
+// onNext runs on Enter and by itself once no further digit fits under max
 function offlineScoreInput(offlineId, target, max, tabIdx, onNext) {
   var inp = schnellNumberInput({
-    onEnter: onNext || focusNextByTabIndex,
+    onEnter: onNext,
     width: false,
   });
   inp.tabIndex = tabIdx;
+  inp.placeholder = " "; // Lets CSS tint empty fields via :placeholder-shown
   function refresh() {
     var v = (offlineScores[offlineId] || {})[target];
     inp.value = v === undefined ? "" : String(v);
@@ -5494,13 +5790,38 @@ function offlineScoreInput(offlineId, target, max, tabIdx, onNext) {
   inp.addEventListener("change", function () {
     commitOfflineScoreField(inp, max, offlineId, target, refresh);
   });
-  if (onNext)
-    inp.addEventListener("input", function (e) {
-      if (/^delete/.test(e.inputType || "")) return;
-      // Commits through the change event when focus leaves the field
-      if (inp.value !== "" && Number(inp.value) * 10 > max) onNext(inp);
-    });
+  inp.addEventListener("input", function (e) {
+    if (/^delete/.test(e.inputType || "")) return;
+    // Commits through the change event when focus leaves the field
+    if (inp.value !== "" && Number(inp.value) * 10 > max) onNext(inp);
+  });
   return inp;
+}
+// Arrow keys step between the score fields of an offline-judge table, regardless of the entry order
+function offlineArrowKeys(e) {
+  var step = {
+    ArrowUp: [-1, 0],
+    ArrowDown: [1, 0],
+    ArrowLeft: [0, -1],
+    ArrowRight: [0, 1],
+  }[e.key];
+  if (!step || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (!e.target.classList.contains("schnellinput")) return;
+  e.preventDefault();
+  var rows = [].filter
+    .call(e.currentTarget.rows, function (tr) {
+      return tr.querySelector("input.schnellinput");
+    })
+    .map(function (tr) {
+      return [].slice.call(tr.querySelectorAll("input.schnellinput"));
+    });
+  rows.some(function (row, r) {
+    var c = row.indexOf(e.target);
+    if (c === -1) return false;
+    var to = (rows[r + step[0]] || [])[c + step[1]];
+    if (to) to.focus();
+    return true;
+  });
 }
 // Highest possible speaker and team sums, used to clamp offline totals
 function offlineSpeakerMax() {
@@ -5519,7 +5840,7 @@ function offlineFilledCount(id) {
   return Object.keys(offlineScores[id] || {}).length;
 }
 function offlineAddButton() {
-  var b = el("button", "offlinejudgeadd", "+ Offline-Juror:in");
+  var b = el("button", "offlinejudgeadd", i18n("offline.add"));
   b.type = "button";
   b.tabIndex = -1;
   b.addEventListener("click", function () {
@@ -5530,7 +5851,9 @@ function offlineAddButton() {
 function offlineJudgeName(id) {
   return (
     (offlineJudges[id] || {}).name ||
-    "Offline " + (Object.keys(offlineJudges).indexOf(id) + 1)
+    i18n("offline.numbered", {
+      n: Object.keys(offlineJudges).indexOf(id) + 1,
+    })
   );
 }
 // Grey head cell like the Jury card: frameless name field plus a remove button
@@ -5539,8 +5862,9 @@ function offlineJudgeHead(id, tabIdx) {
   var band = el("div", "offlinejudgeband");
   var nameInp = el("input", "offlinejudgename");
   nameInp.type = "text";
-  nameInp.placeholder =
-    "Offline " + (Object.keys(offlineJudges).indexOf(id) + 1);
+  nameInp.placeholder = i18n("offline.numbered", {
+    n: Object.keys(offlineJudges).indexOf(id) + 1,
+  });
   nameInp.value = (offlineJudges[id] || {}).name || "";
   nameInp.tabIndex = tabIdx;
   nameInp.addEventListener("change", function () {
@@ -5550,8 +5874,8 @@ function offlineJudgeHead(id, tabIdx) {
   var del = el("button", "offlinejudgedel", "×");
   del.type = "button";
   del.tabIndex = -1;
-  del.title = "Entfernen";
-  del.setAttribute("aria-label", "Entfernen");
+  del.title = i18n("common.remove");
+  del.setAttribute("aria-label", i18n("common.remove"));
   del.addEventListener("click", function () {
     commitActiveInput();
     var name = (offlineJudges[id] || {}).name;
@@ -5561,10 +5885,10 @@ function offlineJudgeHead(id, tabIdx) {
       return;
     }
     openConfirmModal({
-      text:
-        (name ? name : "Offline-Juror:in") +
-        " wirklich entfernen? Die eingegebenen Punkte gehen dabei verloren.",
-      confirmLabel: "Entfernen",
+      text: i18n("offline.confirmRemove", {
+        name: name || i18n("offline.judge"),
+      }),
+      confirmLabel: i18n("common.remove"),
       onConfirm: function () {
         removeOfflineJudge(id);
       },
@@ -5574,15 +5898,13 @@ function offlineJudgeHead(id, tabIdx) {
   th.appendChild(band);
   return th;
 }
-// only: a single judge's id for the mobile view, with phone-width labels, self-advancing fields and no add column
+// only: a single judge's id for the mobile view, with phone-width labels and no add column
 function buildOfflineJuryTable(container, only) {
   container.innerHTML = "";
   var ids = only ? [only] : Object.keys(offlineJudges);
-  var onNext = only
-    ? function (inp) {
-        if (!focusNextByTabIndex(inp)) inp.blur();
-      }
-    : null;
+  function onNext(inp) {
+    if (!focusNextByTabIndex(inp)) inp.blur();
+  }
 
   var speakers = activeSpeakerIndices();
   // Rows per judge column (name, speeches, teams); row 0 is the name, tabFor numbers cells in the chosen order
@@ -5595,17 +5917,19 @@ function buildOfflineJuryTable(container, only) {
   var table = el("table", "schnelltable schnellgrid offlinejurytable");
 
   var head = el("tr");
-  head.appendChild(el("th", "l", only ? "Rede" : "Offline-Jurierende"));
+  head.appendChild(
+    el("th", "l", only ? i18n("common.speech") : i18n("offline.title")),
+  );
   ids.forEach(function (id, col) {
     head.appendChild(offlineJudgeHead(id, tabFor(0, col)));
   });
   // Full-height add column right of the last judge: one cell spanning every row (head, speeches, separator, teams)
   if (!only) {
-    var addTh = el("th", "offlinejudgeaddcol", "+ Offline-Juror:in");
+    var addTh = el("th", "offlinejudgeaddcol", i18n("offline.add"));
     addTh.rowSpan = 1 + speakers.length + 1 + TEAMS.length;
     addTh.setAttribute("role", "button");
     addTh.tabIndex = -1;
-    addTh.title = "Weitere Offline-Juror:in hinzufügen";
+    addTh.title = i18n("offline.addAnotherTip");
     addTh.addEventListener("click", function () {
       addOfflineJudge("");
     });
@@ -5644,9 +5968,12 @@ function buildOfflineJuryTable(container, only) {
 
   TEAMS.forEach(function (tm, t) {
     var tr = el("tr");
-    var teamAbbr = tm.replace("Regierung", "Reg").replace("Opposition", "Opp");
     tr.appendChild(
-      el("td", "l " + teamClass(t), "Teampunkte " + (only ? teamAbbr : tm)),
+      el(
+        "td",
+        "l " + teamClass(t),
+        i18n("common.teamPointsOf", { team: only ? shortLabel(tm) : tm }),
+      ),
     );
     ids.forEach(function (id, col) {
       var td = el("td");
@@ -5671,27 +5998,36 @@ function buildOfflineJuryTable(container, only) {
       var lbl = e.target.closest("td.l");
       if (lbl) lbl.parentNode.querySelector("input").focus();
     });
+  else table.addEventListener("keydown", offlineArrowKeys);
   container.appendChild(table);
 }
-// Tab-strip toggle for offlineEntryOrder in the Freigeben button's look; the label names the current order
+// Tab-strip switch for offlineEntryOrder
 function offlineOrderToggle() {
+  // The strip turns this wrapper into its flex aside, which would split the joined buttons
   var wrap = el("div");
-  var byJudge = offlineEntryOrder() === "judge";
-  var b = el(
-    "button",
-    "dashfrei",
-    byJudge ? "Judge nach Judge" : "Rede nach Rede",
+  wrap.appendChild(
+    choiceToggle(
+      i18n("offline.order"),
+      [
+        {
+          label: i18n("offline.orderJudge"),
+          value: "judge",
+          title: i18n("offline.orderJudgeTip"),
+        },
+        {
+          label: i18n("offline.orderSpeech"),
+          value: "speech",
+          title: i18n("offline.orderSpeechTip"),
+        },
+      ],
+      offlineEntryOrder(),
+      function (order) {
+        LS.set("opd.offlineOrder", order);
+        renderOfflineJudges();
+      },
+      true,
+    ),
   );
-  b.type = "button";
-  b.tabIndex = -1;
-  b.title = byJudge
-    ? "Tab/Enter gehen erst alle Reden eines Judges durch; klicken für Rede nach Rede"
-    : "Tab/Enter gehen erst alle Judges einer Rede durch; klicken für Judge nach Judge";
-  b.addEventListener("click", function () {
-    LS.set("opd.offlineOrder", byJudge ? "speech" : "judge");
-    renderOfflineJudges();
-  });
-  wrap.appendChild(b);
   return wrap;
 }
 // Mobile Offline tab (chair only): one judge or one speech at a time, per offlineEntryOrder() in the Raum menu
@@ -5736,9 +6072,9 @@ function buildOfflineJudgeTabs() {
       };
     }),
     function () {
-      var add = el("button", "dashfrei", "+");
+      var add = el("button", "dashplus", "+");
       add.type = "button";
-      add.title = "Offline-Juror:in hinzufügen";
+      add.title = i18n("offline.addTip");
       add.setAttribute("aria-label", add.title);
       add.addEventListener("click", function () {
         addOfflineJudge("");
@@ -5768,7 +6104,7 @@ function offlineTargets() {
       TEAMS.map(function (tm, t) {
         return {
           key: "t" + t,
-          label: "Teampunkte " + tm,
+          label: i18n("common.teamPointsOf", { team: tm }),
           team: t,
           max: offlineTeamMax(),
         };
@@ -5810,12 +6146,14 @@ function buildOfflineSpeech() {
     });
     return b;
   }
-  head.appendChild(navBtn("‹", "Vorherige Rede", targets[idx - 1]));
+  head.appendChild(
+    navBtn("‹", i18n("common.previousSpeech"), targets[idx - 1]),
+  );
   var mid = el("div", "blattheadmid");
   mid.appendChild(el("h1", "blatttitle", cur.label));
   if (cur.person) mid.appendChild(el("div", "blattperson", cur.person));
   head.appendChild(mid);
-  head.appendChild(navBtn("›", "Nächste Rede", targets[idx + 1]));
+  head.appendChild(navBtn("›", i18n("common.nextSpeech"), targets[idx + 1]));
   wrap.appendChild(head);
 
   var table = el("table", "schnelltable schnellgrid offlinejurytable");
@@ -5849,7 +6187,7 @@ function renderOfflineJudges() {
       [
         {
           key: "offline",
-          label: "Offline-Jurierende",
+          label: i18n("offline.title"),
           build: function () {
             var container = el("div", "offlinejurywrap");
             buildOfflineJuryTable(container);
@@ -5865,10 +6203,10 @@ function renderOfflineJudges() {
 
 // Adjudikationsblatt: one speech at a time in 4 columns (Sac and Urt merged), sharing cs with mobile Reden
 var BLATT_GROUPS = [
-  { key: "spr", critIdx: [0], label: "Sprachkraft" },
-  { key: "auf", critIdx: [1], label: "Auftreten" },
-  { key: "kon", critIdx: [2], label: "Kontaktfähigkeit" },
-  { key: "sacurt", critIdx: [3, 4], label: "Sachverstand & Urteilskraft" },
+  { key: "spr", critIdx: [0], label: i18n("criterion.spr") },
+  { key: "auf", critIdx: [1], label: i18n("criterion.auf") },
+  { key: "kon", critIdx: [2], label: i18n("criterion.kon") },
+  { key: "sacurt", critIdx: [3, 4], label: i18n("criterion.sacurt") },
 ];
 
 function blattHintText(v) {
@@ -5885,7 +6223,7 @@ function updateBlattScore(s, c) {
   var minusEl = document.getElementById("blatt-minus-" + s + "-" + c);
   var plusEl = document.getElementById("blatt-plus-" + s + "-" + c);
   if (valEl)
-    valEl.value = v === null ? "" : grade ? gradeMarkFor(v) : String(v);
+    valEl.value = v === null ? "" : grade ? gradeMarkFor(v, grade) : String(v);
   if (hintEl) hintEl.textContent = grade ? gradeHintText(v) : blattHintText(v);
   if (minusEl) minusEl.disabled = v === null || v <= 0;
   if (plusEl) plusEl.disabled = v === null || v >= 20;
@@ -5927,11 +6265,13 @@ function blattScoreField(s, c, tabIdx) {
     else focusNextNumberInput(inp);
   };
   var fieldOpts = { extraClass: "blattinput", width: false, onEnter: onEnter };
-  var inp = grade ? gradeTextInput(fieldOpts) : schnellNumberInput(fieldOpts);
+  var inp = grade
+    ? gradeTextInput(fieldOpts, grade)
+    : schnellNumberInput(fieldOpts);
   inp.id = "blatt-val-" + s + "-" + c;
   inp.tabIndex = tabIdx;
   var v = sget(s, c);
-  if (v !== null) inp.value = grade ? gradeMarkFor(v) : String(v);
+  if (v !== null) inp.value = grade ? gradeMarkFor(v, grade) : String(v);
   inp.addEventListener("change", function () {
     commitScoreField(inp, 20, "s" + s, CRITERIA[c].key, "speaker", function () {
       updateBlattScore(s, c);
@@ -6006,7 +6346,7 @@ function applyNoteAutoReplace(ta) {
 
 function blattNotesField(s, group, tabIdx) {
   var ta = el("textarea", "blattnotes");
-  ta.placeholder = "Notizen zu " + group.label + " …";
+  ta.placeholder = i18n("sheet.notesOn", { topic: group.label });
   ta.value = getNote(s, group.key);
   ta.tabIndex = tabIdx;
   ta.id = "blatt-note-" + s + "-" + group.key;
@@ -6107,7 +6447,7 @@ function renderBlatt() {
   prev.appendChild(el("span", null, "‹"));
   prev.dataset.hint = ",";
   prev.tabIndex = -1;
-  prev.title = "Vorherige Rede (Alt+,)";
+  prev.title = i18n("sheet.previousTip");
   prev.disabled = prevActiveSpeaker(cs) === -1;
   prev.addEventListener("click", function () {
     var p = prevActiveSpeaker(cs);
@@ -6123,13 +6463,7 @@ function renderBlatt() {
   // Second row: the speaker's name, then the Alt + I hint (shown while Alt is held)
   var sub = el("div", "sub");
   if (getName(cs)) sub.appendChild(el("span", "blattperson", getName(cs)));
-  sub.appendChild(
-    el(
-      "span",
-      "blattswaphint",
-      "Alt + I, um zu Interaktion des anderen Teams zu wechseln.",
-    ),
-  );
+  sub.appendChild(el("span", "blattswaphint", i18n("sheet.swapHint")));
   mid.appendChild(sub);
   head.appendChild(mid);
 
@@ -6137,7 +6471,7 @@ function renderBlatt() {
   next.appendChild(el("span", null, "›"));
   next.dataset.hint = ".";
   next.tabIndex = -1;
-  next.title = "Nächste Rede (Alt+.)";
+  next.title = i18n("sheet.nextTip");
   next.disabled = nextActiveSpeaker(cs) === -1;
   next.addEventListener("click", function () {
     var n = nextActiveSpeaker(cs);
@@ -6150,7 +6484,7 @@ function renderBlatt() {
 
   var stat = el("div", "blattstat");
   var totWrap = el("div", "blatttotwrap");
-  totWrap.appendChild(el("span", "blatttotlbl", "Gesamtpunkte"));
+  totWrap.appendChild(el("span", "blatttotlbl", i18n("common.totalPoints")));
   var totVal = el("span", "blatttotval", String(personPunkte(cs)));
   totVal.id = "blattTot";
   totWrap.appendChild(totVal);
@@ -6165,7 +6499,7 @@ function renderBlatt() {
   var exclBtn = el(
     "button",
     "exclbtn" + (excluded ? " on" : ""),
-    excluded ? "In Wertung eingehen" : "Aus Wertung nehmen",
+    excluded ? i18n("exclude.on") : i18n("exclude.off"),
   );
   exclBtn.type = "button";
   exclBtn.tabIndex = -1;
@@ -6207,12 +6541,12 @@ function renderBlatt() {
 
   if (ME.is_chair) {
     var dedu = el("div", "dedu");
-    dedu.appendChild(el("span", "l", "Abzüge"));
+    dedu.appendChild(el("span", "l", i18n("deduction.title")));
     var lvl = deductionLevel(cs);
     [
-      { l: "", t: "Keiner" },
-      { l: "small", t: "Klein (−3)" },
-      { l: "big", t: "Groß (−15)" },
+      { l: "", t: i18n("deduction.none") },
+      { l: "small", t: i18n("deduction.small") },
+      { l: "big", t: i18n("deduction.big") },
     ].forEach(function (o) {
       var b = el("button", "dedopt" + (o.l === lvl ? " on" : ""), o.t);
       b.tabIndex = -1;
@@ -6232,9 +6566,9 @@ function buildNotesExportSection() {
   var canAvg = canSeeRoomResults();
   [
     // [icon, caption, showOwn, showAvg]
-    ["export-withpoints", "Mit eigenen Punkten", true, true],
-    ["export-average", "Nur Durchschnitt", false, true],
-    ["export-onlyown", "Nur eigene Punkte", true, false],
+    ["export-withpoints", i18n("export.withPoints"), true, true],
+    ["export-average", i18n("export.averageOnly"), false, true],
+    ["export-onlyown", i18n("export.ownOnly"), true, false],
   ]
     // Options with the average would leak it before the chair shares the dashboard
     .filter(function (o) {
@@ -6249,14 +6583,7 @@ function buildNotesExportSection() {
       row.appendChild(btn);
     });
   wrap.appendChild(row);
-  if (!canAvg)
-    wrap.appendChild(
-      el(
-        "p",
-        "note",
-        "Der Durchschnitt kann exportiert werden, sobald der Chair das Dashboard freigibt.",
-      ),
-    );
+  if (!canAvg) wrap.appendChild(el("p", "note", i18n("export.averageLocked")));
   return wrap;
 }
 
@@ -6266,8 +6593,8 @@ function printScoreTable(cats, own, avgVals, showOwn, showAvg) {
   // Without own points there are no category rows, so the header would head an empty column
   if (showOwn) {
     var head = el("tr");
-    head.appendChild(el("th", "l", "Kategorie"));
-    head.appendChild(el("th", null, "Meine Punkte"));
+    head.appendChild(el("th", "l", i18n("common.category")));
+    head.appendChild(el("th", null, i18n("print.myPoints")));
     table.appendChild(head);
   }
   function row(cls, label, v) {
@@ -6280,9 +6607,9 @@ function printScoreTable(cats, own, avgVals, showOwn, showAvg) {
     cats.forEach(function (c) {
       row(null, c.label, c.v);
     });
-    row("tot", "Gesamt", own);
+    row("tot", i18n("common.total"), own);
   }
-  if (showAvg) row("tot", "Ø Gesamt (alle Jurierenden)", avgRound(avgVals));
+  if (showAvg) row("tot", i18n("print.averageAll"), avgRound(avgVals));
   return table;
 }
 
@@ -6297,12 +6624,18 @@ function buildPrintSheet(showOwn, showAvg) {
   root.innerHTML = "";
   var summary = computeChairSummary(false);
 
-  root.appendChild(el("h1", "printtitle", "Notizen - " + (ME ? ME.name : "")));
+  root.appendChild(
+    el("h1", "printtitle", i18n("print.title", { name: ME ? ME.name : "" })),
+  );
 
   activeSpeakerIndices().forEach(function (s) {
     var card = el("div", "printspeaker");
     var heading = speakerLabel(s);
-    if (deductionLevel(s)) heading += " (Abzug: −" + deductionPoints(s) + ")";
+    if (deductionLevel(s))
+      heading = i18n("deduction.printed", {
+        speech: heading,
+        points: deductionPoints(s),
+      });
     card.appendChild(el("h2", "printspeakerlbl", heading));
 
     var totVals = summary.ids
@@ -6341,7 +6674,9 @@ function buildPrintSheet(showOwn, showAvg) {
 
   TEAMS.forEach(function (tm, t) {
     var card = el("div", "printspeaker");
-    card.appendChild(el("h2", "printspeakerlbl", "Teampunkte " + tm));
+    card.appendChild(
+      el("h2", "printspeakerlbl", i18n("common.teamPointsOf", { team: tm })),
+    );
 
     var totVals = summary.ids
       .filter(function (id) {
@@ -6373,7 +6708,9 @@ function buildPrintSheet(showOwn, showAvg) {
     var general = getTeamNote(t, "general");
     if (general) {
       var generalBlock = el("div", "printnote");
-      generalBlock.appendChild(el("div", "printnotelbl", "Allgemein"));
+      generalBlock.appendChild(
+        el("div", "printnotelbl", i18n("print.general")),
+      );
       generalBlock.appendChild(el("div", "printnotetext", general));
       card.appendChild(generalBlock);
     }
@@ -6401,7 +6738,7 @@ function updateTeamPointsScore(t, catIdx) {
   var plusEl = document.getElementById("teampoints-plus-t" + t + "-c" + catIdx);
   if (valEl)
     valEl.value =
-      v === null ? "" : grade ? gradeMarkFor(v, cat.max) : String(v);
+      v === null ? "" : grade ? gradeMarkFor(v, grade, cat.max) : String(v);
   if (hintEl)
     hintEl.textContent = grade
       ? gradeHintText(v)
@@ -6423,15 +6760,24 @@ function nudgeTeamCategory(t, catIdx, d) {
 function teamPointsScoreField(t, catIdx, tabIdx) {
   var cat = TEAMCATS[catIdx];
   var wrap = el("div", "blattscore");
-  wrap.appendChild(el("div", "blattlbl", cat.label + " (max " + cat.max + ")"));
+  wrap.appendChild(
+    el(
+      "div",
+      "blattlbl",
+      cat.label + " " + i18n("common.max", { max: cat.max }),
+    ),
+  );
 
   var grade = gradeInputMode("team");
   var fieldOpts = { extraClass: "blattinput", width: false };
-  var inp = grade ? gradeTextInput(fieldOpts) : schnellNumberInput(fieldOpts);
+  var inp = grade
+    ? gradeTextInput(fieldOpts, grade)
+    : schnellNumberInput(fieldOpts);
   inp.id = "teampoints-val-t" + t + "-c" + catIdx;
   inp.tabIndex = tabIdx;
   var v = tget(t, catIdx);
-  if (v !== null) inp.value = grade ? gradeMarkFor(v, cat.max) : String(v);
+  if (v !== null)
+    inp.value = grade ? gradeMarkFor(v, grade, cat.max) : String(v);
   inp.addEventListener("change", function () {
     commitScoreField(inp, cat.max, "t" + t, cat.key, "team", function () {
       updateTeamPointsScore(t, catIdx);
@@ -6476,14 +6822,18 @@ function teamPointsScoreField(t, catIdx, tabIdx) {
 function teamPointsNotesField(t, cat, tabIdx) {
   var wrap = el("div", "teampointsnotewrap");
   var ta = el("textarea", "blattnotes");
-  ta.placeholder = "Notizen zu " + cat.label + " …";
+  ta.placeholder = i18n("sheet.notesOn", { topic: cat.label });
   ta.value = getTeamNote(t, cat.key);
   ta.tabIndex = tabIdx;
   ta.id = "teampoints-note-t" + t + "-" + cat.key;
   var hint = el("div", "notegradehint");
   hint.id = "teampoints-notehint-t" + t + "-" + cat.key;
   function refreshHint() {
-    hint.textContent = noteGradeAverageHint(ta.value, cat.max);
+    hint.textContent = noteGradeAverageHint(
+      ta.value,
+      cat.max,
+      gradeInputMode("team"),
+    );
   }
   refreshHint();
   ta.addEventListener("input", function () {
@@ -6530,7 +6880,9 @@ function teamPointsSection(t, noteTabStart, scoreTabStart) {
 
   var right = el("div", "teampointssecright");
   var totWrap = el("div", "teampointstotwrap");
-  totWrap.appendChild(el("span", "teampointstotlbl", "Teampunkte"));
+  totWrap.appendChild(
+    el("span", "teampointstotlbl", i18n("common.teamPoints")),
+  );
   var totVal = el("span", "teampointstotval", String(teamPunkte(t)));
   totVal.id = "teampointsTot-t" + t;
   totWrap.appendChild(totVal);
@@ -6540,7 +6892,7 @@ function teamPointsSection(t, noteTabStart, scoreTabStart) {
   var exclBtn = el(
     "button",
     "exclbtn" + (excluded ? " on" : ""),
-    excluded ? "In Wertung eingehen" : "Aus Wertung nehmen",
+    excluded ? i18n("exclude.on") : i18n("exclude.off"),
   );
   exclBtn.type = "button";
   exclBtn.tabIndex = -1;
@@ -6594,7 +6946,7 @@ function notesColumn(t) {
   var col = el("div", "notescol " + teamClass(t));
   col.appendChild(el("div", "notescolhead", TEAMS[t]));
   var ta = el("textarea", "notestextarea");
-  ta.placeholder = "Notizen zu " + TEAMS[t] + " …";
+  ta.placeholder = i18n("sheet.notesOn", { topic: TEAMS[t] });
   ta.value = getTeamNote(t, "general");
   ta.id = "notes-t" + t;
   ta.addEventListener("input", function () {
@@ -6622,7 +6974,7 @@ function renderNamen() {
   var list = document.getElementById("namenList");
   if (!list) return;
   var title = document.getElementById("namenTitle");
-  if (title && ME) title.textContent = "Raum " + ME.code;
+  if (title && ME) title.textContent = i18n("room.title", { code: ME.code });
   if (dashEditGuard(list)) return;
   list.innerHTML = "";
   var stage = namenStage();
@@ -6636,7 +6988,7 @@ function namenSeat(s, label) {
   seat.appendChild(el("div", "slbl", label));
   var input = document.createElement("input");
   input.type = "text";
-  input.placeholder = "Name eingeben";
+  input.placeholder = i18n("names.enter");
   input.value = getName(s);
   input.tabIndex = activeOrdinal(s);
   input.addEventListener("input", function () {
@@ -6650,36 +7002,34 @@ function namenSeat(s, label) {
 function namenStage() {
   var stage = el("div", "roomstage");
   var gov = el("div", "namenside gov team-gov");
-  gov.appendChild(el("div", "namensidehead", "Regierung"));
-  gov.appendChild(namenCard(0, "Eröffnungsrede"));
-  gov.appendChild(namenCard(2, "Ergänzungsrede"));
-  gov.appendChild(namenCard(15, "Schlussrede"));
+  gov.appendChild(el("div", "namensidehead", i18n("team.gov")));
+  gov.appendChild(namenCard(0, i18n("speech.opening")));
+  gov.appendChild(namenCard(2, i18n("speech.supplement")));
+  gov.appendChild(namenCard(15, i18n("speech.closing")));
   stage.appendChild(gov);
   var opp = el("div", "namenside opp team-opp");
-  opp.appendChild(el("div", "namensidehead", "Opposition"));
-  opp.appendChild(namenCard(1, "Eröffnungsrede"));
-  opp.appendChild(namenCard(3, "Ergänzungsrede"));
-  opp.appendChild(namenCard(14, "Schlussrede"));
+  opp.appendChild(el("div", "namensidehead", i18n("team.opp")));
+  opp.appendChild(namenCard(1, i18n("speech.opening")));
+  opp.appendChild(namenCard(3, i18n("speech.supplement")));
+  opp.appendChild(namenCard(14, i18n("speech.closing")));
   stage.appendChild(opp);
 
   var free = el("div", "namenside free team-free");
-  free.appendChild(el("div", "namensidehead", "Fraktionsfrei"));
+  free.appendChild(el("div", "namensidehead", i18n("team.free")));
   var freeRow = el("div", "namenfreerow");
   var freeIdx = activeSpeakerIndices().filter(function (s) {
     return teamOf(s) === null;
   });
   if (freeIdx.length === 0) {
-    free.appendChild(
-      el("div", "namenempty", "Keine fraktionsfreien Reden in dieser Runde"),
-    );
+    free.appendChild(el("div", "namenempty", i18n("names.noFree")));
   } else {
     freeIdx.forEach(function (s, i) {
-      freeRow.appendChild(namenCard(s, i + 1 + ". Rede"));
+      freeRow.appendChild(namenCard(s, i18n("names.freeSlot", { n: i + 1 })));
     });
     free.appendChild(freeRow);
   }
   if (ME.is_chair) {
-    var freeCountBtn = el("button", "juryab freectrl", "Anzahl FFRs ändern");
+    var freeCountBtn = el("button", "juryab freectrl", i18n("free.change"));
     freeCountBtn.type = "button";
     freeCountBtn.tabIndex = -1;
     freeCountBtn.addEventListener("click", openFreeSpeakersModal);
@@ -6692,7 +7042,7 @@ function namenStage() {
 // Jury card of both Namen views: every judge, the chair's Wing/Trainee switches and the add button for offline judges
 function namenJuryCard() {
   var jury = el("div", "roomtable jury");
-  jury.appendChild(el("div", "tname", "Jury"));
+  jury.appendChild(el("div", "tname", i18n("common.jury")));
   Object.keys(peers).forEach(function (id) {
     var j = peers[id];
     var row = el("div", "juryrow");
@@ -6701,17 +7051,24 @@ function namenJuryCard() {
       el(
         "span",
         "juryname",
-        j.name + (j.is_chair ? " - Chair" : j.hidden ? " - Trainee" : ""),
+        j.name +
+          (j.is_chair
+            ? " - " + i18n("role.chair")
+            : j.hidden
+              ? " - " + i18n("role.trainee")
+              : ""),
       ),
     );
     // Only the chair can toggle a wing's trainee status (the server enforces this too)
     if (ME.is_chair && !j.is_chair) {
-      var btn = el("button", "juryab", j.hidden ? "Zu Wing" : "Zu Trainee");
+      var btn = el(
+        "button",
+        "juryab",
+        j.hidden ? i18n("jury.toWing") : i18n("jury.toTrainee"),
+      );
       btn.type = "button";
       btn.tabIndex = -1;
-      btn.title = j.hidden
-        ? "Wertung wieder in den Schnitt einbeziehen"
-        : "Aus der Wertung nehmen (Punkte bleiben gespeichert, zählen aber nicht mehr in den Schnitt)";
+      btn.title = j.hidden ? i18n("jury.toWingTip") : i18n("jury.toTraineeTip");
       btn.addEventListener("click", function () {
         confirmHiddenToggle(id, j.name, !j.hidden);
       });
@@ -6720,7 +7077,7 @@ function namenJuryCard() {
     jury.appendChild(row);
   });
   Object.keys(offlineJudges).forEach(function (id, i) {
-    var name = offlineJudges[id].name || "Offline " + (i + 1);
+    var name = offlineJudges[id].name || i18n("offline.numbered", { n: i + 1 });
     var j = offlineJudges[id];
     var row = el("div", "juryrow");
     row.appendChild(el("span", "dot off"));
@@ -6728,16 +7085,19 @@ function namenJuryCard() {
       el(
         "span",
         "juryname",
-        (j.name ? name + " - Offline" : name) + (j.hidden ? " - Trainee" : ""),
+        (j.name ? name + " - " + i18n("common.offline") : name) +
+          (j.hidden ? " - " + i18n("role.trainee") : ""),
       ),
     );
     if (ME.is_chair) {
-      var btn = el("button", "juryab", j.hidden ? "Zu Wing" : "Zu Trainee");
+      var btn = el(
+        "button",
+        "juryab",
+        j.hidden ? i18n("jury.toWing") : i18n("jury.toTrainee"),
+      );
       btn.type = "button";
       btn.tabIndex = -1;
-      btn.title = j.hidden
-        ? "Wertung wieder in den Schnitt einbeziehen"
-        : "Aus der Wertung nehmen (Punkte bleiben gespeichert, zählen aber nicht mehr in den Schnitt)";
+      btn.title = j.hidden ? i18n("jury.toWingTip") : i18n("jury.toTraineeTip");
       btn.addEventListener("click", function () {
         confirmHiddenToggle(OFFLINE_ID_PREFIX + id, name, !j.hidden);
       });
@@ -6749,7 +7109,7 @@ function namenJuryCard() {
     var addOfflineBtn = el(
       "button",
       "offlinejudgeadd",
-      "+ Offline-Juror:in hinzufügen",
+      i18n("offline.addLong"),
     );
     addOfflineBtn.type = "button";
     addOfflineBtn.tabIndex = -1;
@@ -6767,19 +7127,15 @@ function renderNamenRoom() {
   root.innerHTML = "";
 
   var wrap = el("div", "roomview");
-  wrap.appendChild(el("h1", "roomtitle", "Raum " + ME.code));
+  wrap.appendChild(
+    el("h1", "roomtitle", i18n("room.title", { code: ME.code })),
+  );
 
   var stage = namenStage();
   stage.appendChild(namenJuryCard());
 
   wrap.appendChild(stage);
-  wrap.appendChild(
-    el(
-      "p",
-      "sub",
-      "Namen sind optional, werden nur lokal gespeichert und nicht synchronisiert.",
-    ),
-  );
+  wrap.appendChild(el("p", "sub", i18n("names.localNote")));
   root.appendChild(wrap);
 }
 
@@ -7037,11 +7393,7 @@ function otDoConnectFromBallotUrl(root) {
     return;
   }
   if (!debateId || !tournamentId) {
-    otStatusMsg(
-      root,
-      "Bitte eine gültige Ballot-URL einfügen (…/tournament/…/debate/…).",
-      true,
-    );
+    otStatusMsg(root, i18n("opentab.errBallotUrl"), true);
     return;
   }
   var saved = otLoadTokens()[tournamentId];
@@ -7052,7 +7404,7 @@ function otDoConnectFromBallotUrl(root) {
     renderOpenTab(root.id);
     return;
   }
-  otStatusMsg(root, "Verbinde…", false);
+  otStatusMsg(root, i18n("opentab.connecting"), false);
   otGetDebate(apiBase, saved, debateId)
     .then(function (ballot) {
       otState.apiBase = apiBase;
@@ -7068,11 +7420,7 @@ function otDoConnectFromBallotUrl(root) {
       if (otIsAuthError(err)) {
         otHandleStaleToken(tournamentId, debateId, apiBase);
         renderOpenTab(root.id);
-        otStatusMsg(
-          root,
-          "Gespeicherter Zugang für dieses Turnier ist abgelaufen. Bitte Registrierungs-URL erneut einfügen.",
-          true,
-        );
+        otStatusMsg(root, i18n("opentab.errExpired"), true);
         return;
       }
       otStatusMsg(root, err.message || String(err), true);
@@ -7083,7 +7431,7 @@ function otDoRegisterAndConnect(root) {
   var regUrl = document.getElementById("otRegUrl").value.trim();
   var secret = otExtractSecret(regUrl);
   if (!secret) {
-    otStatusMsg(root, "Bitte eine gültige Registrierungs-URL einfügen.", true);
+    otStatusMsg(root, i18n("opentab.errRegistrationUrl"), true);
     return;
   }
   var tournamentId = otPendingTournamentId;
@@ -7096,14 +7444,10 @@ function otDoRegisterAndConnect(root) {
     return;
   }
   if (regBase !== apiBase) {
-    otStatusMsg(
-      root,
-      "Die Registrierungs-URL gehört zu einem anderen OpenTab-Server als die Ballot-URL.",
-      true,
-    );
+    otStatusMsg(root, i18n("opentab.errServerMismatch"), true);
     return;
   }
-  otStatusMsg(root, "Verbinde…", false);
+  otStatusMsg(root, i18n("opentab.connecting"), false);
   otRegister(apiBase, secret)
     .then(function (reg) {
       otSaveToken(tournamentId, reg.token);
@@ -7132,14 +7476,10 @@ function otDoRefresh(root) {
   if (!saved) {
     otHandleStaleToken(otState.tournamentId, otState.debateId, otState.apiBase);
     renderOpenTab(root.id);
-    otStatusMsg(
-      root,
-      "Kein gespeicherter Zugang mehr für dieses Turnier. Bitte Registrierungs-URL erneut einfügen.",
-      true,
-    );
+    otStatusMsg(root, i18n("opentab.errNoAccess"), true);
     return;
   }
-  otStatusMsg(root, "Aktualisiere…", false);
+  otStatusMsg(root, i18n("opentab.refreshing"), false);
   otGetDebate(otState.apiBase, saved, otState.debateId)
     .then(function (ballot) {
       otState.ballot = ballot;
@@ -7154,11 +7494,7 @@ function otDoRefresh(root) {
           otState.apiBase,
         );
         renderOpenTab(root.id);
-        otStatusMsg(
-          root,
-          "Gespeicherter Zugang für dieses Turnier ist abgelaufen. Bitte Registrierungs-URL erneut einfügen.",
-          true,
-        );
+        otStatusMsg(root, i18n("opentab.errExpired"), true);
         return;
       }
       otStatusMsg(root, err.message || String(err), true);
@@ -7179,38 +7515,27 @@ function otDoDisconnect(root) {
 function otDoSubmit(root) {
   if (!otState.ballot) return;
   if (!Object.keys(otState.judgeMap).length) {
-    otStatusMsg(
-      root,
-      "Bitte zuerst mindestens eine:n Jurierende:n auswählen.",
-      true,
-    );
+    otStatusMsg(root, i18n("opentab.errNoJudge"), true);
     return;
   }
   var saved = otLoadTokens()[otState.tournamentId];
   if (!saved) {
     otHandleStaleToken(otState.tournamentId, otState.debateId, otState.apiBase);
     renderOpenTab(root.id);
-    otStatusMsg(
-      root,
-      "Kein gespeicherter Zugang mehr für dieses Turnier. Bitte Registrierungs-URL erneut einfügen.",
-      true,
-    );
+    otStatusMsg(root, i18n("opentab.errNoAccess"), true);
     return;
   }
   var slotMap = otBuildSlotMap(otState.ballot);
   var payload = otBuildSubmission(otState.ballot, slotMap);
-  otStatusMsg(root, "Sende Ballot…", false);
+  otStatusMsg(root, i18n("opentab.sending"), false);
   otSubmit(otState.apiBase, saved, otState.debateId, payload)
     .then(function (res) {
       otStatusMsg(
         root,
-        "Ballot übermittelt (" + res.submission_id + ").",
+        i18n("opentab.sentStatus", { id: res.submission_id }),
         false,
       );
-      openInfoModal(
-        "Ballot übermittelt",
-        "Das Ballot wurde erfolgreich an OpenTab übermittelt.",
-      );
+      openInfoModal(i18n("opentab.sentTitle"), i18n("opentab.sentText"));
     })
     .catch(function (err) {
       if (otIsAuthError(err)) {
@@ -7220,11 +7545,7 @@ function otDoSubmit(root) {
           otState.apiBase,
         );
         renderOpenTab(root.id);
-        otStatusMsg(
-          root,
-          "Gespeicherter Zugang für dieses Turnier ist abgelaufen. Bitte Registrierungs-URL erneut einfügen.",
-          true,
-        );
+        otStatusMsg(root, i18n("opentab.errExpired"), true);
         return;
       }
       otStatusMsg(root, err.message || String(err), true);
@@ -7255,7 +7576,7 @@ function renderOpenTab(rootId) {
         [
           {
             key: "notizen",
-            label: "Als .pdf exportieren",
+            label: i18n("export.tabPdf"),
             build: buildNotesExportSection,
           },
         ].concat(sections),
@@ -7279,37 +7600,29 @@ function renderOpenTab(rootId) {
 
   if (!otState.ballot) {
     var form = el("div", "otform");
-    form.appendChild(
-      el(
-        "p",
-        "otintro",
-        "Verbindet direkt mit dem OpenTab-Server dieses Turniers. Zugangsdaten werden nur in diesem Browser gespeichert.",
-      ),
-    );
+    form.appendChild(el("p", "otintro", i18n("opentab.intro")));
 
     if (otPendingTournamentId) {
-      form.appendChild(
-        el(
-          "p",
-          "otintro",
-          "Kein gespeicherter Zugang für dieses Turnier gefunden. Bitte einmalig die Registrierungs-URL (privater Ballot-Link) einfügen.",
-        ),
-      );
+      form.appendChild(el("p", "otintro", i18n("opentab.needRegistration")));
       form.appendChild(
         otLabeledField(
-          "Registrierungs-URL",
+          i18n("opentab.registrationUrl"),
           "otRegUrl",
           "https://tabs.debateresult.com/register/…",
         ),
       );
       form.appendChild(el("div", "otstatus"));
-      var registerBtn = el("button", "offlinejudgeadd", "Verbinden");
+      var registerBtn = el(
+        "button",
+        "offlinejudgeadd",
+        i18n("opentab.connect"),
+      );
       registerBtn.type = "button";
       registerBtn.addEventListener("click", function () {
         otDoRegisterAndConnect(root);
       });
       form.appendChild(registerBtn);
-      var cancelBtn = el("button", "juryab", "Andere Ballot-URL verwenden");
+      var cancelBtn = el("button", "juryab", i18n("opentab.otherBallotUrl"));
       cancelBtn.type = "button";
       cancelBtn.addEventListener("click", function () {
         otPendingTournamentId = null;
@@ -7321,13 +7634,13 @@ function renderOpenTab(rootId) {
     } else {
       form.appendChild(
         otLabeledField(
-          "Ballot-URL",
+          i18n("opentab.ballotUrl"),
           "otBallotUrl",
           "https://tabs.debateresult.com/tournament/…/debate/…",
         ),
       );
       form.appendChild(el("div", "otstatus"));
-      var connectBtn = el("button", "offlinejudgeadd", "Verbinden");
+      var connectBtn = el("button", "offlinejudgeadd", i18n("opentab.connect"));
       connectBtn.type = "button";
       connectBtn.addEventListener("click", function () {
         otDoConnectFromBallotUrl(root);
@@ -7339,8 +7652,8 @@ function renderOpenTab(rootId) {
       {
         key: "connect",
         label: otPendingTournamentId
-          ? "Registrierung erforderlich"
-          : "OpenTab verbinden",
+          ? i18n("opentab.tabRegister")
+          : i18n("opentab.tabConnect"),
         build: function () {
           return form;
         },
@@ -7355,17 +7668,22 @@ function renderOpenTab(rootId) {
     el(
       "span",
       "juryname",
-      (ballot.government ? ballot.government.name : "?") +
-        " vs. " +
-        (ballot.opposition ? ballot.opposition.name : "?"),
+      i18n("opentab.versus", {
+        gov: ballot.government ? ballot.government.name : "?",
+        opp: ballot.opposition ? ballot.opposition.name : "?",
+      }),
     ),
   );
-  var refreshBtn = el("button", "offlinejudgeadd", "Ballot neu laden");
+  var refreshBtn = el("button", "offlinejudgeadd", i18n("opentab.reload"));
   refreshBtn.type = "button";
   refreshBtn.addEventListener("click", function () {
     otDoRefresh(root);
   });
-  var disconnectBtn = el("button", "offlinejudgeadd", "Trennen");
+  var disconnectBtn = el(
+    "button",
+    "offlinejudgeadd",
+    i18n("opentab.disconnect"),
+  );
   disconnectBtn.type = "button";
   disconnectBtn.addEventListener("click", function () {
     otDoDisconnect(root);
@@ -7380,8 +7698,8 @@ function renderOpenTab(rootId) {
   if (!mobile) speechWrap.appendChild(el("div", "otstatus"));
   var speechTable = el("table", "schnelltable otspeechtable");
   var speechTableHead = el("tr");
-  speechTableHead.appendChild(el("th", "l", "Rede"));
-  speechTableHead.appendChild(el("th", null, "Redner:in"));
+  speechTableHead.appendChild(el("th", "l", i18n("common.speech")));
+  speechTableHead.appendChild(el("th", null, i18n("common.speaker")));
   speechTable.appendChild(speechTableHead);
 
   var teamsByIdx = { 0: ballot.government, 1: ballot.opposition };
@@ -7399,7 +7717,7 @@ function renderOpenTab(rootId) {
         el(
           "span",
           "otname",
-          sp && sp.speaker ? sp.speaker.name : "— keine Zuordnung —",
+          sp && sp.speaker ? sp.speaker.name : i18n("opentab.noSpeaker"),
         ),
       );
     } else {
@@ -7408,7 +7726,7 @@ function renderOpenTab(rootId) {
       var select = document.createElement("select");
       var blank = document.createElement("option");
       blank.value = "";
-      blank.textContent = "— auswählen —";
+      blank.textContent = i18n("opentab.pickSpeaker");
       select.appendChild(blank);
       (team ? team.members : []).forEach(function (m) {
         var opt = document.createElement("option");
@@ -7437,7 +7755,7 @@ function renderOpenTab(rootId) {
   var applyFreeBtn = el(
     "button",
     "offlinejudgeadd",
-    "Namen für fraktionsfreie Reden aus OpenTab übernehmen",
+    i18n("opentab.applyFreeNames"),
   );
   applyFreeBtn.type = "button";
   applyFreeBtn.addEventListener("click", function () {
@@ -7476,15 +7794,14 @@ function renderOpenTab(rootId) {
   adjRows.forEach(function (adj) {
     var row = el("div", "juryrow");
     var label =
-      adj.name +
-      (ballot.president && ballot.president.uuid === adj.uuid
-        ? " (Vorsitz)"
-        : "");
+      ballot.president && ballot.president.uuid === adj.uuid
+        ? i18n("opentab.president", { name: adj.name })
+        : adj.name;
     row.appendChild(el("span", "juryname", label));
     var select = document.createElement("select");
     var blank = document.createElement("option");
     blank.value = "";
-    blank.textContent = "— Jurierende:n wählen —";
+    blank.textContent = i18n("opentab.pickJudge");
     select.appendChild(blank);
     roomJudgeIds.forEach(function (id) {
       var opt = document.createElement("option");
@@ -7502,7 +7819,7 @@ function renderOpenTab(rootId) {
     judgeBody.appendChild(row);
   });
   judgePanel.appendChild(judgeBody);
-  var submitBtn = el("button", "otsubmitbtn", "Ballot absenden");
+  var submitBtn = el("button", "otsubmitbtn", i18n("opentab.submit"));
   submitBtn.type = "button";
   submitBtn.addEventListener("click", function () {
     otDoSubmit(root);
@@ -7513,21 +7830,21 @@ function renderOpenTab(rootId) {
     [
       {
         key: "redner",
-        label: "Redner:innen",
+        label: i18n("opentab.speakers"),
         build: function () {
           return speechWrap;
         },
       },
       {
         key: "ballot",
-        label: "Ballot absenden",
+        label: i18n("opentab.submit"),
         build: function () {
           return judgePanel;
         },
       },
     ],
     connBody,
-    "Verbunden mit OpenTab",
+    i18n("opentab.connected"),
   );
 }
 
@@ -7614,12 +7931,12 @@ function renderRecentRooms() {
   var table = el("table", "schnelltable schnellgrid recenttable");
   var head = el("tr");
   [
-    ["l", "Code"],
-    ["l", "Name"],
-    [null, "Rolle"],
-    [null, "Punkte"],
-    [null, "Judges"],
-    [null, "Erstellt"],
+    ["l", i18n("lobby.recentCode")],
+    ["l", i18n("common.name")],
+    [null, i18n("common.role")],
+    [null, i18n("common.points")],
+    [null, i18n("lobby.recentJudges")],
+    [null, i18n("lobby.recentCreated")],
   ].forEach(function (h) {
     head.appendChild(el("th", h[0], h[1]));
   });
@@ -7627,16 +7944,24 @@ function renderRecentRooms() {
   rooms.forEach(function (r) {
     var tr = el("tr", "recentrow");
     tr.tabIndex = 0;
-    tr.title = "Raum " + r.code + " wieder öffnen";
+    tr.title = i18n("lobby.reopen", { code: r.code });
     tr.appendChild(el("td", "l recentcode", r.code));
     tr.appendChild(el("td", "l", r.name));
-    tr.appendChild(el("td", null, r.is_chair ? "Chair" : "Wing"));
+    tr.appendChild(
+      el("td", null, r.is_chair ? i18n("role.chair") : i18n("role.wing")),
+    );
     tr.appendChild(el("td", null, String(r.filled || 0)));
     tr.appendChild(
       el("td", r.judges ? null : "mt", r.judges ? String(r.judges) : "-"),
     );
     tr.appendChild(
-      el("td", null, new Date(r.created || r.ts).toLocaleDateString("de-DE")),
+      el(
+        "td",
+        null,
+        new Date(r.created || r.ts).toLocaleDateString(
+          i18n("common.dateLocale"),
+        ),
+      ),
     );
     tr.addEventListener("click", function () {
       rejoinRecentRoom(r.code);
@@ -7663,9 +7988,7 @@ function rejoinRecentRoom(code) {
   var sess = LS.get("opd.session." + code, null);
   if (!sess || !sess.token) {
     document.getElementById("rc").value = code;
-    lobbyErr(
-      "Sitzung für diesen Raum ist abgelaufen — bitte erneut beitreten.",
-    );
+    lobbyErr(i18n("lobby.errExpired"));
     return;
   }
   startSession(sess);
@@ -7681,7 +8004,14 @@ function showLobby() {
   // Lets the desktop lobby widen past the phone column to fit the recent-rooms table
   document.getElementById("app").classList.add("lobby-mode");
   if (code) {
-    document.getElementById("lobbyCode").textContent = code;
+    var joining = document.getElementById("lobbyJoining");
+    joining.textContent = "";
+    appendI18nWithNode(
+      joining,
+      "lobby.joiningRoom",
+      "code",
+      el("b", null, code),
+    );
     document.getElementById("lobbyJoin").classList.remove("hide");
     document.getElementById("lobbyCreate").classList.add("hide");
     document.getElementById("btnJoin").classList.remove("hide");
@@ -7726,10 +8056,8 @@ function startSession(s) {
 // Tell the chair the new code after promotion, since wings need the real link to join
 function showPromotionNotice(code) {
   openInfoModal(
-    "Raum wurde online geschaltet",
-    "Neuer Code: " +
-      code +
-      ". Bitte den Link erneut teilen, damit Beisitzer:innen beitreten können.",
+    i18n("room.onlineTitle"),
+    i18n("room.onlineText", { code: code }),
   );
 }
 
@@ -7804,12 +8132,9 @@ function lobbyErr(msg) {
 // Offered only when creating a room fails for lack of connectivity, not when the server rejects it
 function openOfflineRoomModal(name) {
   openConfirmModal({
-    title: "Server nicht erreichbar",
-    text:
-      "Der Server kann aktuell nicht erreicht werden. Du kannst einen " +
-      "Offline-Raum erstellen, der automatisch zu einem Standard-Raum " +
-      "wird, wenn der Server wieder erreicht wird.",
-    confirmLabel: "Offline-Raum erstellen",
+    title: i18n("lobby.serverDownTitle"),
+    text: i18n("lobby.serverDownText"),
+    confirmLabel: i18n("lobby.createOffline"),
     onConfirm: function () {
       createOfflineRoom(name);
     },
@@ -7831,14 +8156,14 @@ function createOfflineRoom(name) {
 document.getElementById("btnCreate").addEventListener("click", function () {
   var name = document.getElementById("nm").value.trim();
   if (!name) {
-    lobbyErr("Bitte gib deinen Namen ein.");
+    lobbyErr(i18n("lobby.errName"));
     return;
   }
   lobbyErr("");
   var btn = document.getElementById("btnCreate");
   var label = btn.textContent;
   btn.disabled = true;
-  btn.textContent = "Verbinde …";
+  btn.textContent = i18n("lobby.connecting");
   function restore() {
     btn.disabled = false;
     btn.textContent = label;
@@ -7851,7 +8176,7 @@ document.getElementById("btnCreate").addEventListener("click", function () {
     .then(function (r) {
       if (!r.ok) {
         restore();
-        lobbyErr("Raum konnte nicht erstellt werden (" + r.status + ").");
+        lobbyErr(i18n("lobby.errCreate", { status: r.status }));
         return null;
       }
       return r.json();
@@ -7868,11 +8193,11 @@ document.getElementById("btnCreate").addEventListener("click", function () {
 function doJoin(code) {
   var name = document.getElementById("nm").value.trim();
   if (!name) {
-    lobbyErr("Bitte gib deinen Namen ein.");
+    lobbyErr(i18n("lobby.errName"));
     return;
   }
   if (!code) {
-    lobbyErr("Bitte gib einen Raumcode ein.");
+    lobbyErr(i18n("lobby.errCode"));
     return;
   }
   lobbyErr("");
@@ -7882,13 +8207,14 @@ function doJoin(code) {
     body: JSON.stringify({ name: name, client_id: CLIENT_ID }),
   })
     .then(function (r) {
-      if (r.status === 404) throw new Error("Raum " + code + " gibt es nicht.");
-      if (!r.ok) throw new Error("Beitritt fehlgeschlagen.");
+      if (r.status === 404)
+        throw new Error(i18n("lobby.errNoRoom", { code: code }));
+      if (!r.ok) throw new Error(i18n("lobby.errJoin"));
       return r.json();
     })
     .then(startSession)
     .catch(function (e) {
-      lobbyErr(e.message || "Beitritt fehlgeschlagen.");
+      lobbyErr(e.message || i18n("lobby.errJoin"));
     });
 }
 document.getElementById("btnJoin").addEventListener("click", function () {
@@ -7900,8 +8226,8 @@ document.getElementById("btnJoinCode").addEventListener("click", function () {
   if (!code) {
     lobbyErr("");
     openConfirmModal({
-      text: "Kein Raumcode eingegeben. Möchtest du einen neuen Raum erstellen?",
-      confirmLabel: "Neuen Raum erstellen",
+      text: i18n("lobby.noCode"),
+      confirmLabel: i18n("lobby.createButton"),
       onConfirm: function () {
         document.getElementById("btnCreate").click();
       },
@@ -7966,7 +8292,7 @@ function roomQrSvg(text) {
   svg.setAttribute("viewBox", "0 0 " + size + " " + size);
   svg.setAttribute("shape-rendering", "crispEdges");
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "QR-Code für " + text);
+  svg.setAttribute("aria-label", i18n("room.qrAria", { url: text }));
   var bg = document.createElementNS(NS, "rect");
   bg.setAttribute("width", String(size));
   bg.setAttribute("height", String(size));
@@ -7985,24 +8311,24 @@ function openRoomQrModal() {
   var url = roomUrl();
   openModal("roomQrModal", function (box) {
     box.classList.add("roomqrbox");
-    box.appendChild(el("h2", null, "Raum " + ME.code));
+    box.appendChild(el("h2", null, i18n("room.title", { code: ME.code })));
     box.appendChild(roomQrSvg(url));
     box.appendChild(el("p", "roomqrurl", url));
-    box.appendChild(modalCloseRow("roomQrModal", "Schließen"));
+    box.appendChild(modalCloseRow("roomQrModal", i18n("common.close")));
   });
 }
 // Room code with its "Link kopieren" and "QR-Code" buttons, shared by the mobile Raum menu and the desktop room panel
 function roomLinkLine() {
   var line = el("div", "roomline");
   line.appendChild(el("span", "roomlinecode", ME.code));
-  var copy = el("button", "btn ghost roombtn", "Link kopieren");
+  var copy = el("button", "btn ghost roombtn", i18n("room.copyLink"));
   copy.type = "button";
   copy.tabIndex = -1;
   copy.addEventListener("click", function () {
     copyRoomLink(copy, roomUrl());
   });
   line.appendChild(copy);
-  var qrBtn = el("button", "btn ghost roombtn", "QR-Code");
+  var qrBtn = el("button", "btn ghost roombtn", i18n("room.qrCode"));
   qrBtn.type = "button";
   qrBtn.tabIndex = -1;
   qrBtn.addEventListener("click", openRoomQrModal);
@@ -8013,7 +8339,7 @@ function copyRoomLink(btn, url) {
   var label = btn.textContent;
   copyText(url).then(
     function () {
-      btn.textContent = "Kopiert";
+      btn.textContent = i18n("room.copied");
       setTimeout(function () {
         btn.textContent = label;
       }, 1500);
@@ -8157,17 +8483,14 @@ document.getElementById("exclBtn").addEventListener("click", function () {
 document.getElementById("texclBtn").addEventListener("click", function () {
   setExclusion("t" + ct, !myExclusions["t" + ct]);
 });
-// Mobile keypad order per kind (see buildPad), the counterpart of the desktop gradeInputModeIcon
-function keyGradeFirstIcon(label, kind) {
+// Mobile keypad values per kind (see buildPad), the counterpart of the desktop gradeInputModeIcon
+function keyGradeModeIcon(label, kind) {
   return settingsCycleIcon(
     label,
-    [
-      { label: "Punkte", value: false, icon: "set-punkte" },
-      { label: "Noten", value: true, icon: "set-noten" },
-    ],
-    keyGradeFirst(kind),
-    function (on) {
-      LS.set(KEY_GRADE_FIRST_LS_KEY[kind], on);
+    gradeModeChoices(),
+    keyGradeMode(kind),
+    function (mode) {
+      LS.set(KEY_GRADE_FIRST_LS_KEY[kind], mode);
       render();
       renderMenuBody();
     },
@@ -8180,18 +8503,19 @@ function renderMenuBody() {
   body.textContent = "";
 
   var room = el("div", "roomsec");
-  room.appendChild(el("div", "roomlbl", "Raumcode"));
+  room.appendChild(el("div", "roomlbl", i18n("lobby.roomCode")));
   room.appendChild(roomLinkLine());
   body.appendChild(room);
   if (ME.is_chair) body.appendChild(roomJurySection());
 
   // Picks rebuild the grid in place so each icon shows its new state while the menu stays open
   var sec = el("div", "roomsec");
-  sec.appendChild(el("div", "roomlbl", "Einstellungen"));
+  sec.appendChild(el("div", "roomlbl", i18n("settings.title")));
   var grid = el("div", "settingsgrid");
   grid.appendChild(themeSettingIcon(renderMenuBody));
-  grid.appendChild(keyGradeFirstIcon("Redepunkte", "speaker"));
-  grid.appendChild(keyGradeFirstIcon("Teampunkte", "team"));
+  grid.appendChild(languageSettingIcon());
+  grid.appendChild(keyGradeModeIcon(i18n("common.speakerPoints"), "speaker"));
+  grid.appendChild(keyGradeModeIcon(i18n("common.teamPoints"), "team"));
   grid.appendChild(timerCountSettingIcon(renderMenuBody));
   grid.appendChild(bellVoiceSettingIcon(renderMenuBody));
   if (ME.is_chair) grid.appendChild(offlineOrderSettingIcon(renderMenuBody));
@@ -8201,8 +8525,8 @@ function renderMenuBody() {
 
   var links = el("div", "roomsec menulinks");
   [
-    ["Impressum", "/impressum"],
-    ["Lizenz", "/license"],
+    [i18n("legal.imprint"), "/impressum"],
+    [i18n("legal.license"), "/license"],
   ].forEach(function (l) {
     var a = el("a", "legallink", l[0]);
     a.href = l[1];

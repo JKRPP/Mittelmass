@@ -1685,7 +1685,7 @@ body.althints [data-hint]::after {
   color: var(--ink-3);
   text-align: center;
 }
-/* Desktop settings: larger icons in two centred rows (4 + 3); width fits four 150px items and their gaps */
+/* Desktop settings: larger icons in two centred rows of four; width fits four 150px items and their gaps */
 #v-settings .settingsgrid {
   display: flex;
   flex-wrap: wrap;
@@ -2061,6 +2061,19 @@ input.offlinejudgename:focus-visible {
 #v-offline .offlinejurytable tr.tsep:hover > td {
   background: none;
 }
+/* Offline entry: the focused field's row keeps the hover tint, empty fields stand out in a pale yellow */
+#v-offline .offlinejurytable tr:focus-within > td {
+  background: color-mix(in srgb, var(--ink) 8%, var(--card));
+}
+#v-offline .offlinejurytable tr.deducted:focus-within > td {
+  background: color-mix(in srgb, var(--ink) 10%, var(--danger-bg));
+}
+#v-offline .schnellinput:placeholder-shown:not(:focus) {
+  background: color-mix(in srgb, var(--team-free) 12%, transparent);
+}
+#v-offline .schnellinput:focus {
+  background: var(--card);
+}
 
 /* Deductions, shared by Übersicht/Schnelleingabe rows and the ballot tables */
 tr.deducted td {
@@ -2115,7 +2128,7 @@ tr.deducted td.l {
 .dashtabs > button[aria-pressed="true"] {
   padding-bottom: 7px;
 }
-/* The right side reaches the rule so Freigeben sits on it as a small folder tab */
+/* The right side reaches the rule so switches stand on it as small folder tabs */
 .dashtabsaside {
   margin-left: auto;
   align-self: stretch;
@@ -2123,10 +2136,10 @@ tr.deducted td.l {
   align-items: flex-end;
   gap: 16px;
 }
-.dashtabsaside > :not(.dashfrei) {
+.dashtabsaside > :not(.folder) {
   margin-bottom: 7px;
 }
-.dashfrei {
+.dashplus {
   border: 1px solid var(--line-2);
   border-bottom: 0;
   border-radius: 3px 3px 0 0;
@@ -2138,13 +2151,8 @@ tr.deducted td.l {
   cursor: pointer;
   white-space: nowrap;
 }
-.dashfrei:hover {
+.dashplus:hover {
   color: var(--ink);
-}
-.dashfrei.on {
-  background: var(--ink);
-  color: var(--paper);
-  border-color: var(--ink);
 }
 .dashtabbody {
   padding-top: 18px;
@@ -2162,6 +2170,51 @@ tr.deducted td.l {
   padding: 0;
   border-left: 0;
   border-right: 0;
+}
+/* Wertung controls: small folder tabs joining the table's grey header, trainee toggle on the right */
+.dashwcontrols,
+.dashwtabs {
+  display: flex;
+  align-items: flex-end;
+}
+.dashwcontrols {
+  justify-content: space-between;
+  gap: 16px;
+}
+.dashwtabs {
+  gap: 3px;
+}
+.dashwtabs button {
+  border: 1px solid var(--line-2);
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+  background: var(--paper);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 14px 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dashwtabs button:hover {
+  color: var(--ink);
+}
+/* Covers the header's top line, so the tab opens into the header */
+.dashwtabs button[aria-pressed="true"] {
+  position: relative;
+  margin-bottom: -1px;
+  padding-bottom: 7px;
+  background: color-mix(in srgb, var(--ink) 10%, var(--paper));
+  color: var(--ink);
+  font-weight: 600;
+}
+.dashwcontrols .dashtraineetoggle {
+  padding-bottom: 6px;
+  color: var(--ink-2);
+}
+/* Header outlined like the rows below, so it is exactly as wide as them and the tabs above */
+#v-dashboard .dashwtable > tr:first-child > th {
+  border: 1px solid var(--line-2);
 }
 /* Wertung table: team group bands, team-coloured names and the nested Wertungsvergleich */
 #v-dashboard .dashwtable tr.dashwgrp > td {
@@ -2470,11 +2523,11 @@ tr.deducted td.l {
   margin: 18px 0 8px;
 }
 /* Sort switch: heading-style label, joined square buttons coloured like the folder tabs above */
-.spreadsort {
+.choicetoggle {
   display: flex;
   align-items: center;
 }
-.spreadsort > span {
+.choicetoggle > span {
   flex: 1;
   font-size: 10.5px;
   font-weight: 600;
@@ -2482,10 +2535,10 @@ tr.deducted td.l {
   letter-spacing: 0.08em;
   color: var(--ink);
 }
-.chairrelease + .spreadsort {
+.chairrelease + .choicetoggle {
   margin-top: 12px;
 }
-.spreadsort button {
+.choicetoggle button {
   position: relative;
   border: 1px solid var(--line-2);
   border-radius: var(--radius);
@@ -2496,15 +2549,39 @@ tr.deducted td.l {
   padding: 7px 12px;
   cursor: pointer;
 }
-.spreadsort button + button {
+.choicetoggle button + button {
   margin-left: -1px;
 }
-.spreadsort button[aria-pressed="true"] {
+.choicetoggle button[aria-pressed="true"] {
   z-index: 1;
   background: var(--paper);
   border-color: var(--line);
   color: var(--ink);
   font-weight: 600;
+}
+/* Desktop: the same switch as joined folder tabs standing on the strip's rule */
+.choicetoggle.folder {
+  align-items: flex-end;
+}
+.choicetoggle.folder > span {
+  align-self: center;
+  margin-right: 10px;
+  white-space: nowrap;
+}
+.choicetoggle.folder button {
+  border-bottom: 0;
+  border-radius: 0;
+  padding: 4px 12px 5px;
+  white-space: nowrap;
+}
+.choicetoggle.folder button:hover {
+  color: var(--ink);
+}
+.choicetoggle.folder button:first-of-type {
+  border-top-left-radius: 3px;
+}
+.choicetoggle.folder button:last-of-type {
+  border-top-right-radius: 3px;
 }
 .chairrelease {
   margin-top: 0;

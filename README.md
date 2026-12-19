@@ -109,7 +109,8 @@ as to be filled out and submitted to the tournament organizers can be seen live.
 unlock the dashboard view (minus the right column) for all other judges using
 a button in the top chrome.
 - **Offline-Jurierende**: If a user has added offline judges (judges not using the software)
-via the chair or names view, they can add their complete scores in fields here.
+via the chair or names view, they can add their complete scores in fields here. The cursor
+moves on by itself once a score is complete, arrow keys move freely, and empty fields are tinted.
 - **Opentab**: If the debate being judged is part of a tournament, the user can paste their
 ballot url to automatically align and submit the ballot to opentab. Authentication tokens
 are requested through the server via the users private url, but only ever stored in the users
@@ -171,6 +172,18 @@ Everything format-specific is in `RUBRIC`-style constants at the top of
 `static/app.js`: speakers, criteria, team categories, the Notenskala, and the
 Umrechnungstabelle from the OPD adjudication sheet. A rubric revision is an edit to
 those constants. Points are stored, translation to grades is calculated locally.
+
+### Texts
+
+Every text the app shows, including the rubric's names, is in
+`static/strings.de.js`, a flat list of `"key": "text"` pairs. `app.js` looks
+them up with `i18n(key, params)`, which fills `{placeholders}`; static texts in
+`index.html` use `data-i18n`, `data-i18n-title`, `data-i18n-placeholder` and
+`data-i18n-aria-label`. The Impressum page is not part of this.
+
+`static/strings.en.js` holds the English texts under the same keys; a missing key
+falls back to German. The language is a per-device setting (default German), and
+switching it reloads the page.
 
 ## Running the app
 

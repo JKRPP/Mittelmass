@@ -1,4 +1,4 @@
-import os, sys, tempfile, time
+import os, re, sys, tempfile, time
 
 # Fresh database per run in a temporary directory
 _tmpdir = tempfile.TemporaryDirectory()
@@ -312,6 +312,33 @@ with TestClient(server.app) as c:
     time.sleep(0.25)
     check("window expiry lets a blocked key through again", lim.allow("a"))
     check("sweep dropped the key that went quiet", "b" not in lim.hits, lim.hits)
+
+# Every text key used by the frontend exists in strings.de.js, and none is left over
+static = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+src = {}
+for name in ("strings.de.js", "strings.en.js", "app.js", "index.html"):
+    with open(os.path.join(static, name), encoding="utf-8") as f:
+        src[name] = f.read()
+key_list = re.findall(r'^  "([a-z]+\.\w+)":', src["strings.de.js"], re.M)
+keys = set(key_list)
+used = set(re.findall(r'data-i18n[a-z-]*="([^"]+)"', src["index.html"]))
+used |= set(re.findall(r'i18n\(\s*"([^"]+)"', src["app.js"]))
+quoted = used | set(re.findall(r'"([a-z]+\.\w+)"', src["app.js"]))
+check("text keys are unique", len(key_list) == len(keys))
+check("every used text key exists", used and not used - keys, sorted(used - keys))
+check("no text key is unused", not keys - quoted, sorted(keys - quoted))
+
+# English may lack keys (German fallback), but not add any or change the placeholders
+texts = {}
+for name in ("strings.de.js", "strings.en.js"):
+    pairs = re.findall(r'^  "([a-z]+\.\w+)":\s*(["\'].*["\']),$', src[name], re.M)
+    texts[name] = {k: sorted(re.findall(r"\{\w+\}", v)) for k, v in pairs}
+    check(f"every text in {name} is readable",
+          len(pairs) == len(re.findall(r'^  "[a-z]+\.\w+":', src[name], re.M)))
+de, en = texts["strings.de.js"], texts["strings.en.js"]
+check("English has no unknown text keys", not en.keys() - de.keys(), sorted(en.keys() - de.keys()))
+changed = sorted(k for k in en.keys() & de.keys() if en[k] != de[k])
+check("English keeps the placeholders", not changed, changed)
 
 print()
 print("ALL PASS" if ok else "FAILURES ABOVE")
