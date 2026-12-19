@@ -2992,7 +2992,7 @@ function computeChairSummary(includeHidden) {
         judges.push({ name: peers[id].name, v: v });
       }
     });
-    if (vals.length < 2) return;
+    if (!vals.length) return;
     var mx = Math.max.apply(null, vals),
       mn = Math.min.apply(null, vals);
     cells.push({
@@ -3038,7 +3038,7 @@ function computeChairSummary(includeHidden) {
       vals.push(sum);
       judges.push({ name: peers[id].name, v: sum });
     });
-    if (vals.length < 2) return null;
+    if (!vals.length) return null;
     return {
       label: label,
       spread: Math.max.apply(null, vals) - Math.min.apply(null, vals),
@@ -3088,7 +3088,7 @@ function computeChairSummary(includeHidden) {
         judges.push({ name: nameOf(id), v: v });
       }
     });
-    if (vals.length < 2) return;
+    if (!vals.length) return;
     var mx = Math.max.apply(null, vals),
       mn = Math.min.apply(null, vals);
     totals.push({
@@ -3517,14 +3517,22 @@ function chairSpreadsSection(summary) {
     wrap.appendChild(rel);
   }
   wrap.appendChild(chairSpreadSortToggle());
-  var cells = summary.cells;
+  // A spread needs two judges to mean anything here, while the Wertung table also shows single scores
+  function compared(rows) {
+    return rows.filter(function (c) {
+      return c.n >= 2;
+    });
+  }
+  var cells = compared(summary.cells);
+  var totals = compared(summary.totals);
+  var groupCells = compared(summary.groupCells);
   wrap.appendChild(el("h2", "chairsubhead", i18n("chair.spreadsSpeeches")));
-  if (!summary.totals.length) {
+  if (!totals.length) {
     wrap.appendChild(el("p", "note", i18n("chair.noSpeechSpreads")));
   } else {
     wrap.appendChild(
       chairSpreadTable(
-        summary.totals,
+        totals,
         i18n("common.speech"),
         function (c) {
           return SPEAKERS[+c.key.slice(1)].team;
@@ -3538,12 +3546,12 @@ function chairSpreadsSection(summary) {
     );
   }
   wrap.appendChild(el("h2", "chairsubhead", i18n("chair.spreadsTeams")));
-  if (!summary.groupCells.length) {
+  if (!groupCells.length) {
     wrap.appendChild(el("p", "note", i18n("chair.noTeamSpreads")));
   } else {
     wrap.appendChild(
       chairSpreadTable(
-        summary.groupCells,
+        groupCells,
         i18n("common.team"),
         function (c) {
           return +c.key.charAt(1);
@@ -4698,7 +4706,7 @@ function dashComparisonTable(summary, spec) {
   return table;
 }
 
-// Spread of one summary row, or null while fewer than two judges have scored it
+// Spread of one summary row, or null while nobody has scored it; a single judge gives 0
 function spreadOfKey(list, key) {
   var hit = list.filter(function (x) {
     return x.key === key;
