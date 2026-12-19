@@ -825,6 +825,28 @@ hr.sep {
 .recenttable td {
   font-size: 13px;
 }
+/* Phones: the table has to fit without scrolling sideways */
+@media (max-width: 1023.98px) {
+  .recenttable .recentpoints {
+    display: none;
+  }
+  .schnellgrid.recenttable th,
+  .schnellgrid.recenttable td:not(.l),
+  .schnellgrid.recenttable td.l {
+    padding: 6px 3px;
+  }
+  .schnellgrid.recenttable th {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .recenttable td {
+    font-size: 12px;
+  }
+  .schnellgrid.recenttable td.l:not(.recentcode) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
 .recenttable .recentcode {
   font-weight: 600;
   letter-spacing: 0.08em;

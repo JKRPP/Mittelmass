@@ -988,6 +988,8 @@ async def lobby_layout(w):
     await p.ev("setLobbyTab('recent')")
     fits = "document.documentElement.scrollWidth<=innerWidth"
     await w.check("the list fits a phone", await p.ev(fits))
+    x = await p.ev("(function(){var l=document.getElementById('lobbyRecentList');l.querySelector('.recentrow').cells[1].textContent='Maximiliane Musterfrau-Beispielhausen';return [l.scrollWidth,l.clientWidth]})()")
+    await w.check("without scrolling sideways", x[0] <= x[1], x)
     await p.size(1400, 900)
     x = await p.ev(measure)
     await w.check("and is level again on a wide screen", level(x), x)

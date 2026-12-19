@@ -8771,7 +8771,7 @@ function renderRecentRooms() {
     ["l", i18n("lobby.recentCode")],
     ["l", i18n("common.name")],
     [null, i18n("common.role")],
-    [null, i18n("common.points")],
+    ["recentpoints", i18n("common.points")],
     [null, i18n("lobby.recentJudges")],
     [null, i18n("lobby.recentCreated")],
   ].forEach(function (h) {
@@ -8787,7 +8787,7 @@ function renderRecentRooms() {
     tr.appendChild(
       el("td", null, r.is_chair ? i18n("role.chair") : i18n("role.wing")),
     );
-    tr.appendChild(el("td", null, String(r.filled || 0)));
+    tr.appendChild(el("td", "recentpoints", String(r.filled || 0)));
     tr.appendChild(
       el("td", r.judges ? null : "mt", r.judges ? String(r.judges) : "-"),
     );
