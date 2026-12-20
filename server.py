@@ -137,6 +137,7 @@ async def lifespan(app: FastAPI):
         "ALTER TABLE rooms ADD COLUMN timer_started_at REAL",
         "ALTER TABLE rooms ADD COLUMN timer_updated_at REAL NOT NULL DEFAULT 0",
         "ALTER TABLE rooms ADD COLUMN timer_updated_by TEXT",
+        "ALTER TABLE rooms ADD COLUMN timer_step TEXT",
         "ALTER TABLE rooms ADD COLUMN last_used_at REAL NOT NULL DEFAULT 0",
         "ALTER TABLE offline_judges ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE scores ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0",
@@ -455,6 +456,10 @@ class TimerAction(BaseModel):
     # Clients send "set"; the single steps are kept for devices still running a cached older app.js
     action: str = Field(pattern="^(set|start|pause|resume|reset|adjust)$")
     type: Optional[str] = Field(default=None, pattern="^(team|ffr|reply|discussion)$")
+    # Position in the debate, see TIMER_STEPS in app.js; missing from an older app.js, which leaves it unknown
+    step: Optional[str] = Field(
+        default=None, pattern="^(s([0-9]|1[0-5])|r([4-9]|1[0-3])|discussion)$"
+    )
     # For "adjust" only; bounded so one call can't move the clock arbitrarily far
     delta_ms: Optional[int] = Field(default=None, ge=-60_000, le=60_000)
     # For "set" only: the complete state, so a retry can't apply twice; elapsed_ms is the total when sent
@@ -477,6 +482,7 @@ def timer_payload(room: sqlite3.Row) -> dict:
         "updated_at": room["timer_updated_at"],
         "updated_by": room["timer_updated_by"],
         "type": room["timer_type"],
+        "step": room["timer_step"],
         "status": room["timer_status"],
         "duration_ms": room["timer_duration_ms"],
         "elapsed_ms": room["timer_elapsed_ms"],
@@ -992,10 +998,11 @@ async def set_timer(code: str, body: TimerAction, token: str = Query(...)):
                     started_at = body.started_at
                 elapsed = 0
             con.execute(
-                """UPDATE rooms SET timer_type=?, timer_status=?, timer_duration_ms=?,
+                """UPDATE rooms SET timer_type=?, timer_step=?, timer_status=?, timer_duration_ms=?,
                        timer_elapsed_ms=?, timer_started_at=? WHERE code=?""",
                 (
                     body.type,
+                    body.step,
                     body.status,
                     TIMER_DURATIONS_MS.get(body.type, 0),
                     elapsed,
@@ -1007,10 +1014,10 @@ async def set_timer(code: str, body: TimerAction, token: str = Query(...)):
             if body.type is None:
                 raise HTTPException(400, "type is required to start a timer")
             con.execute(
-                """UPDATE rooms SET timer_type=?, timer_status='running',
+                """UPDATE rooms SET timer_type=?, timer_step=?, timer_status='running',
                        timer_duration_ms=?, timer_elapsed_ms=0, timer_started_at=?
                    WHERE code=?""",
-                (body.type, TIMER_DURATIONS_MS[body.type], now, code),
+                (body.type, body.step, TIMER_DURATIONS_MS[body.type], now, code),
             )
         elif body.action == "pause":
             if room["timer_status"] != "running":

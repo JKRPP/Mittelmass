@@ -385,6 +385,8 @@ body {
 }
 #app:not(.dashboard-mode) #cstate {
   align-self: center;
+  /* Gives way before the timer tab does; high enough that not even a fraction of a pixel cuts off its label */
+  flex-shrink: 1000000;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -403,6 +405,7 @@ body {
 }
 /* Timer tab: icon only while idle, grows to icon + clock + label while a speech runs (state colours from .timerwidget.live etc.) */
 #app:not(.dashboard-mode) .timerwidget {
+  flex-shrink: 1;
   min-width: 0;
   max-width: none;
   padding: 4px 10px;
@@ -458,11 +461,20 @@ body {
   margin-bottom: -1px;
   padding-bottom: 5px;
 }
-.timertypes {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 4px;
+.timerfix {
+  margin-top: 16px;
+}
+.timerfix summary {
+  font-size: 13px;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.timerfix .timerpick {
+  margin-top: 8px;
+}
+.timerpick {
+  display: block;
+  margin-top: 16px;
 }
 .timerbigclock {
   font-size: 46px;

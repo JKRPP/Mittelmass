@@ -384,7 +384,7 @@ async def sync(w):
 async def timer(w):
     chair, wing, _, _ = await w.chair_and_wing()
     await chair.intercept()
-    await chair.ev("startTimer('team')")
+    await chair.ev("startTimer('s0')")
     await w.check("start reaches the wing", await wing.until("timer.status==='running'"))
     await chair.wait(SYNCED)
     await chair.ev("adjustTimer(5000);adjustTimer(5000);adjustTimer(5000);pauseTimer();resumeTimer()")
@@ -405,7 +405,7 @@ async def timer(w):
     await w.check("a lost answer doesn't add the time twice", abs(x) < 0.01, x)
 
     await chair.fail("/timer")
-    await chair.ev("startTimer('ffr')")
+    await chair.ev("startTimer('s4')")
     await chair.wait("timerElapsedMs()>=3000")
     await chair.heal()
     await wing.wait("timer.type==='ffr'")
@@ -416,7 +416,7 @@ async def timer(w):
     await chair.fail("/timer")
     await wing.wait("timerSeenAt===$at", at=await chair.ev("timerSeenAt"))
     await chair.ev("ws.onmessage=null;pauseTimer()")
-    await wing.ev("startTimer('reply')")
+    await wing.ev("startTimer('r4')")
     await wing.wait(SYNCED)
     await chair.heal()
     reply = "timer.type==='reply' && timer.status==='running'"
@@ -425,7 +425,7 @@ async def timer(w):
     await chair.wait("online && ws.onmessage")
     await chair.fail("/timer")
     await chair.ev("pauseTimer()")
-    await wing.ev("startTimer('team')")
+    await wing.ev("startTimer('s0')")
     await w.check("a newer live change drops the unsent one", await chair.until("timer.type==='team' && !timerUnsent"))
     await chair.heal()
     await chair.wait(SYNCED)
@@ -442,13 +442,85 @@ async def timer(w):
     await solo.ev(
         "window.__now=Date.now;Date.now=function(){return __now.call(Date)+600000};"
         + OFFLINE_ROOM
-        + "startTimer('team');adjustTimer(20000);toggleSpreadOpen()"
+        + "startTimer('s0');adjustTimer(20000);toggleSpreadOpen()"
     )
     await solo.ev(PROMOTE)
     await solo.wait(PROMOTED)
     x = await solo.ev(SNAPSHOT + ".then(function(s){return [s.timer.status,s.server_time-s.timer.started_at,s.spread_open,timerElapsedMs()/1000]})")
     good = x[0] == "running" and 19 < x[1] < 80 and x[2] and abs(x[1] - x[3]) < 2
     await w.check("offline room keeps timer and sharing despite a wrong clock", good, x)
+
+
+@topic
+async def timer_sequence(w):
+    chair, wing, _, _ = await w.chair_and_wing()
+    click = "document.getElementById('%s').click()"
+    pick = "(function(){var s=document.querySelector('#timerModal select');s.value='%s';s.dispatchEvent(new Event('change'))})()"
+    walk = "(function(){var o=['s0'],n;while((n=nextTimerStep(o[o.length-1])))o.push(n);return o.join(' ')})()"
+    x = await chair.ev(walk)
+    await w.check("speeches follow the debate, each free one with its reply", x == "s0 s1 s2 s3 s4 r4 s5 r5 s6 r6 s14 s15 discussion", x)
+    x = await chair.ev("(function(){freeSpeakerCount=0;var r=[" + walk + ",nextTimerStep('r5')];freeSpeakerCount=3;return r})()")
+    await w.check("removed free speeches are skipped", x == ["s0 s1 s2 s3 s14 s15 discussion", "s14"], x)
+
+    await chair.ev("openTimerModal()")
+    x = await chair.ev("[document.activeElement.id,document.getElementById('timerStart').textContent.indexOf(SPEAKERS[0].label)!==-1]")
+    await w.check("the first speech is one tap away", x == ["timerStart", True], x)
+    await chair.ev(pick % "s1")
+    await w.check("choosing another speech doesn't start it", await chair.ev("timer.status==='idle'"))
+    await chair.ev(click % "timerStart")
+    await w.check("the chosen speech reaches the wing", await wing.until("timer.step==='s1' && timer.status==='running'"))
+
+    await chair.ev("adjustTimer(60000);adjustTimer(60000);adjustTimer(60000);openTimerModal();window.__rings=0;ringBell=function(){__rings++}")
+    await chair.wait(SYNCED)
+    at = await chair.ev("timer.startedAt")
+    await chair.ev(pick % "s4")
+    same = "timer.step==='s4' && timer.type==='ffr' && timer.status==='running' && timer.durationMs===210000 && Math.abs(timer.startedAt-$at)<.1"
+    await w.check("correcting the speech keeps the clock everywhere", await chair.ev(same.replace("$at", str(at))) and await wing.until(same, at=at), await wing.ev("timer"))
+    await chair.ev(pick % "r4")
+    await chair.ev("tickTimer()")
+    x = await chair.ev("[__rings,document.getElementById('timerNext').textContent.indexOf(SPEAKERS[5].label)!==-1]")
+    await w.check("correcting doesn't ring past signals and moves the sequence", x == [0, True], x)
+
+    await chair.ev("startTimer('s4');openTimerModal()")
+    shown = "[document.getElementById('timerNext').offsetParent!==null,document.querySelector('#timerModal details').open]"
+    x = await chair.ev(shown)
+    await w.check("a running speech shows neither the next one nor the correction", x == [False, False], x)
+    await chair.ev("pauseTimer()")
+    x = await chair.ev(shown)
+    await w.check("pausing offers the next speech", x == [True, False], x)
+    await chair.ev("resumeTimer()")
+    await w.check("resuming hides it again", await chair.ev(shown) == [False, False])
+    await chair.ev("pauseTimer();" + click % "timerNext")
+    await w.check("the reply follows its free speech", await wing.until("timer.step==='r4' && timerElapsedMs()<30000"))
+    await chair.ev("adjustTimer(60000)")
+    x = await chair.ev("(function(){var n=timerWidgetParts.next,v=!n.classList.contains('hide');n.click();return [v,timer.step]})()")
+    await w.check("the bar offers the next speech once time is up", x == [True, "s5"], x)
+
+    await chair.ev("resetTimer()")
+    x = await chair.ev("[timer.status,timer.step]")
+    await w.check("a false start stays up after a reset", x == ["idle", "s5"], x)
+    await chair.ev("startTimer('s5');adjustTimer(60000);adjustTimer(60000);resetTimer()")
+    x = await chair.ev("[timer.status,timer.step,timer.type]")
+    await w.check("a held speech makes way for the next after a reset", x == ["idle", "r5", "reply"], x)
+    await w.check("the wing is offered the same", await wing.until("upcomingTimerStep()==='r5' && timer.status==='idle'"))
+    await chair.ev("timer.step=null;timer.status='running';timer.startedAt=Date.now()/1000;openTimerModal()")
+    x = await chair.ev("[document.querySelector('#timerModal select').value,!!document.getElementById('timerNext')]")
+    await w.check("an unknown position offers no next speech", x == ["", False], x)
+
+    phone = await w.page(360, 780, True)
+    await phone.open("/", LOBBY)
+    await phone.ev(OFFLINE_ROOM + "startTimer('s4')")
+    x = await phone.ev(
+        "(function(){var l=timerWidgetParts.label,r=document.createRange();r.selectNodeContents(l);"
+        "return [r.getBoundingClientRect().width,l.getBoundingClientRect().width]})()"
+    )
+    await w.check("the status text gives way before the speech's name", x[0] > 0 and x[0] - x[1] < 0.01, x)
+    await phone.ev("startTimer('s15');for(var i=0;i<7;i++)adjustTimer(60000)")
+    x = await phone.ev(
+        "(function(){var n=timerWidgetParts.next.getBoundingClientRect(),h=timerWidgetParts.host.getBoundingClientRect();"
+        "return [document.documentElement.scrollWidth<=innerWidth,n.width>0&&n.right<=h.right]})()"
+    )
+    await w.check("the longest next button fits a phone", x == [True, True], x)
 
 
 @topic
@@ -459,7 +531,7 @@ async def deleted_room(w):
     await chair.wait(SYNCED)
     await chair.intercept()
     w.sql("DELETE FROM rooms WHERE code=?", code)
-    await chair.ev("write('s0','auf',8);startTimer('team');toggleSpreadOpen()")
+    await chair.ev("write('s0','auf',8);startTimer('s0');toggleSpreadOpen()")
     await w.check("noticed on the next score", await chair.until("ME.gone && " + gone))
     x = await chair.ev(f"[{STATUS}===i18n('status.roomGone'),mine['s0|spr'],mine['s0|auf']]")
     await w.check("status says so, scores are kept", x == [True, 9, 8], x)

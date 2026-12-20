@@ -432,6 +432,15 @@ with TestClient(server.app) as c:
         r.json()["ok"] and r.json()["timer"]["elapsed_ms"] == 1000,
         r.text,
     )
+    seen = r.json()["timer"]["updated_at"]
+    r = timer_set(w1["token"], seen, type="reply", step="r4", status="paused", elapsed_ms=1000)
+    check("set stores the position in the debate", r.json()["timer"]["step"] == "r4", r.text)
+    r = timer_action(w1["token"], {"action": "resume"})
+    check("a single step keeps the position", r.json()["timer"]["step"] == "r4", r.text)
+    check(
+        "an invalid position is rejected",
+        timer_set(w1["token"], 0, type="reply", step="r3", status="paused").status_code == 422,
+    )
     check("set without a status is rejected", timer_set(w1["token"], 0).status_code == 400)
     r = timer_action(chair["token"], {"action": "start", "type": "discussion"})
 

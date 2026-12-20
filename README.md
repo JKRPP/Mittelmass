@@ -9,7 +9,7 @@
 
 A judging app for OPD (Offene Parlamentarische Debatte) rounds: share links,
 per-judge scoresheets, and a chair view that surfaces disagreement between
-judges. A timer for all types of speeches is shared between all judges.
+judges. A shared timer leads all judges through the speeches in order.
 FastAPI + SQLite on the server, one static HTML/JS/CSS client.
 
 ## User perspective
@@ -161,6 +161,11 @@ exclusions, the free-speaker count, wing/trainee changes, sharing the dashboard
 and the chair's entries for offline judges are saved locally and resent in order
 until the server confirms them. Handing over the chair is the exception: it needs a
 connection, with all of the chair's changes synced.
+
+**The timer knows the position in the debate** (`timer_step`), so it can offer the
+next speech, but a judge always starts it. Correcting the speech keeps the elapsed
+time. Resetting moves on to the next speech once half the time has passed, and
+otherwise stays on the current one.
 
 **The timer is sent as a complete state**, not as single steps, and resent until
 confirmed. If another judge changed it in the meantime, their change wins. An

@@ -159,6 +159,37 @@ var TIMER_TYPES = {
   },
 };
 var OVERDRAW_GRACE_MS = 15 * 1000;
+// Every timer step in debate order: "s"+s for a speech, "r"+s for the reply to free speech s, then "discussion"
+var TIMER_STEPS = (function () {
+  var out = [];
+  SPEAKERS.forEach(function (sp, s) {
+    out.push("s" + s);
+    if (sp.team === null) out.push("r" + s);
+  });
+  out.push("discussion");
+  return out;
+})();
+function timerStepType(step) {
+  if (step === "discussion") return "discussion";
+  if (step.charAt(0) === "r") return "reply";
+  return teamOf(+step.slice(1)) === null ? "ffr" : "team";
+}
+function timerStepLabel(step) {
+  var type = timerStepType(step);
+  if (type === "discussion") return TIMER_TYPES.discussion.label;
+  var s = +step.slice(1);
+  if (type === "reply") return i18n("timer.replyTo", { n: s - FREE_START + 1 });
+  return SPEAKERS[s].label;
+}
+function isActiveTimerStep(step) {
+  return step === "discussion" || isActiveSpeaker(+step.slice(1));
+}
+// First active step after the given one, or null after the last
+function nextTimerStep(step) {
+  for (var i = TIMER_STEPS.indexOf(step) + 1; i < TIMER_STEPS.length; i++)
+    if (isActiveTimerStep(TIMER_STEPS[i])) return TIMER_STEPS[i];
+  return null;
+}
 function teamOf(s) {
   return SPEAKERS[s].team;
 }
@@ -756,6 +787,7 @@ var online = false,
 // Room-wide debate timer anchored to the server clock; startedAt is in server epoch seconds, null unless running
 var timer = {
   type: null, // null | "team" | "ffr" | "reply" | "discussion"
+  step: null, // One of TIMER_STEPS, the upcoming one while idle; null if unknown (set by an older app.js)
   status: "idle", // idle | running | paused
   durationMs: 0,
   elapsedMs: 0,
@@ -1388,6 +1420,7 @@ function applyTimerState(t) {
   timerSeenAt = t.updated_at;
   timer = {
     type: t.type || null,
+    step: t.step || null,
     status: t.status || "idle",
     durationMs: t.duration_ms || 0,
     elapsedMs: t.elapsed_ms || 0,
@@ -1416,18 +1449,20 @@ function rebuildTimerFired() {
   });
   timerFired.overtimeIdx = overtimeIntervalIndex(timer.type, elapsed);
 }
+function setTimerStep(step) {
+  timer.step = step;
+  timer.type = timerStepType(step);
+  timer.durationMs = TIMER_TYPES[timer.type].durationMs;
+}
 // Applies an action instantly, also offline; returns whether it changed anything
 function applyTimerActionLocally(action, extra) {
   var nowServer = (Date.now() + serverTimeOffsetMs) / 1000;
   if (action === "start") {
-    if (!TIMER_TYPES[extra.type]) return false;
-    timer = {
-      type: extra.type,
-      status: "running",
-      durationMs: TIMER_TYPES[extra.type].durationMs,
-      elapsedMs: 0,
-      startedAt: nowServer,
-    };
+    timer = { status: "running", elapsedMs: 0, startedAt: nowServer };
+    setTimerStep(extra.step);
+  } else if (action === "switch") {
+    // Corrects the speech and keeps the clock; rebuildTimerFired() below keeps past signals silent
+    setTimerStep(extra.step);
   } else if (action === "pause") {
     if (timer.status !== "running") return false;
     timer.elapsedMs = timerElapsedMs(); // Before startedAt is cleared
@@ -1438,6 +1473,9 @@ function applyTimerActionLocally(action, extra) {
     timer.startedAt = nowServer;
     timer.status = "running";
   } else if (action === "reset") {
+    // Past half its time a speech counts as held, so the next one is up; before that it was a false start
+    if (timer.step && timerElapsedMs() >= timer.durationMs / 2)
+      setTimerStep(nextTimerStep(timer.step) || timer.step);
     timer.elapsedMs = 0;
     timer.startedAt = null;
     timer.status = "idle";
@@ -1485,6 +1523,7 @@ function flushTimerState() {
       body: JSON.stringify({
         action: "set",
         type: timer.type,
+        step: timer.step,
         status: timer.status,
         elapsed_ms: Math.max(0, Math.round(elapsed)),
         started_at: (Date.now() + serverTimeOffsetMs - elapsed) / 1000,
@@ -1524,9 +1563,32 @@ function flushTimerState() {
       scheduleFlush(3000); // Retry after a failed sync
     });
 }
-function startTimer(type) {
+function startTimer(step) {
   timerAudioCtx_();
-  timerActionRequest("start", { type: type });
+  timerActionRequest("start", { step: step });
+}
+function switchTimer(step) {
+  timerActionRequest("switch", { step: step });
+}
+// Step offered while idle
+function upcomingTimerStep() {
+  var step = timer.step;
+  if (!step)
+    // Only the type is known, so its first speech is the best guess
+    step = TIMER_STEPS.filter(function (st) {
+      return !timer.type || timerStepType(st) === timer.type;
+    })[0];
+  return isActiveTimerStep(step) ? step : nextTimerStep(step);
+}
+// Step after the current one, or null if there is none or the current one is unknown
+function followingTimerStep() {
+  return timer.step ? nextTimerStep(timer.step) : null;
+}
+function startNextTimer() {
+  var step = followingTimerStep();
+  if (!step) return;
+  closeTimerModal();
+  startTimer(step);
 }
 function pauseTimer() {
   timerActionRequest("pause");
@@ -1570,9 +1632,12 @@ function refreshTimerModal() {
 
 // The modal is only rebuilt when this shape changes, so ±5s taps don't recreate buttons under the finger
 function timerModalShape() {
-  return (
-    (!timer.type || timer.status === "idle" ? "pick" : "run") + "|" + timer.type
-  );
+  return [
+    !timer.type || timer.status === "idle" ? "pick" : "run",
+    timer.type,
+    timer.step,
+    freeSpeakerCount,
+  ].join("|");
 }
 function refreshTimerModalControls() {
   var m = document.getElementById("timerModal");
@@ -1586,13 +1651,8 @@ function refreshTimerModalControls() {
     pr,
     timer.status === "running" ? i18n("timer.pause") : i18n("timer.resume"),
   );
-  var nb = document.getElementById("timerNextReply");
-  if (nb) {
-    nb.classList.toggle(
-      "hide",
-      !(timer.type === "ffr" && timerElapsedMs() >= TIMER_TYPES.ffr.durationMs),
-    );
-  }
+  var nextRow = document.getElementById("timerNextRow");
+  if (nextRow) nextRow.classList.toggle("hide", timer.status !== "paused");
   refreshTimerModal();
 }
 
@@ -1716,7 +1776,7 @@ function timerModalFocusables() {
   return [].slice
     .call(
       m.querySelectorAll(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        'button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])',
       ),
     )
     .filter(function (e) {
@@ -1735,24 +1795,67 @@ function openTimerModal(isRefresh) {
     if (focusables.length) focusables[0].focus();
   }
 }
+// Dropdown of all steps of this room; an unknown or no longer active current step shows as a leading entry
+function timerStepSelect(box, label, current, onPick) {
+  var wrap = el("label", "timerpick");
+  wrap.appendChild(el("span", "note", label));
+  var select = el("select", "modalinput");
+  var steps = TIMER_STEPS.filter(isActiveTimerStep);
+  if (steps.indexOf(current) === -1) {
+    var blank = el(
+      "option",
+      null,
+      current ? timerStepLabel(current) : TIMER_TYPES[timer.type].label,
+    );
+    blank.value = "";
+    blank.disabled = true;
+    select.appendChild(blank);
+  }
+  steps.forEach(function (step) {
+    var opt = el("option", null, timerStepLabel(step));
+    opt.value = step;
+    select.appendChild(opt);
+  });
+  select.value = steps.indexOf(current) === -1 ? "" : current;
+  select.addEventListener("change", function () {
+    onPick(select.value);
+  });
+  wrap.appendChild(select);
+  box.appendChild(wrap);
+}
 function buildTimerModalBox(box) {
   box.appendChild(el("h2", null, i18n("timer.title")));
 
   if (!timer.type || timer.status === "idle") {
-    box.appendChild(el("p", "note", i18n("timer.pickType")));
-    var typeRow = el("div", "timertypes");
-    ["team", "ffr", "reply", "discussion"].forEach(function (ty) {
-      var b = el("button", "btn ghost", TIMER_TYPES[ty].label);
-      b.type = "button";
-      b.addEventListener("click", function () {
-        closeTimerModal();
-        startTimer(ty);
+    var picked = upcomingTimerStep();
+    var startRow = el("div", "modalactions");
+    var startBtn = el("button", "btn");
+    startBtn.id = "timerStart";
+    startBtn.type = "button";
+    function paintStart() {
+      startBtn.textContent = i18n("timer.start", {
+        speech: timerStepLabel(picked),
       });
-      typeRow.appendChild(b);
+    }
+    paintStart();
+    startBtn.addEventListener("click", function () {
+      closeTimerModal();
+      startTimer(picked);
     });
-    box.appendChild(typeRow);
+    startRow.appendChild(startBtn);
+    box.appendChild(startRow);
+    timerStepSelect(box, i18n("timer.otherSpeech"), picked, function (step) {
+      picked = step;
+      paintStart();
+    });
   } else {
-    box.appendChild(el("p", "note", TIMER_TYPES[timer.type].label));
+    box.appendChild(
+      el(
+        "p",
+        "note",
+        timer.step ? timerStepLabel(timer.step) : TIMER_TYPES[timer.type].label,
+      ),
+    );
 
     var bigClock = el("div", "timerbigclock");
     bigClock.id = "timerBigClock";
@@ -1808,19 +1911,34 @@ function buildTimerModalBox(box) {
     actions.appendChild(xb);
     box.appendChild(actions);
 
-    // Every FFR is followed by a Zwischenrede, so this is built once and toggled by refreshTimerModalControls()
-    var nb = el("button", "btn", i18n("timer.startReply"));
-    nb.id = "timerNextReply";
-    nb.type = "button";
-    nb.classList.toggle(
-      "hide",
-      !(timer.type === "ffr" && timerElapsedMs() >= TIMER_TYPES.ffr.durationMs),
+    // Built once and toggled by refreshTimerModalControls(), since a running speech shouldn't offer the next one here
+    var following = followingTimerStep();
+    if (following) {
+      var nextRow = el(
+        "div",
+        "modalactions" + (timer.status === "paused" ? "" : " hide"),
+      );
+      nextRow.id = "timerNextRow";
+      var nb = el(
+        "button",
+        "btn",
+        i18n("timer.next", { speech: timerStepLabel(following) }),
+      );
+      nb.id = "timerNext";
+      nb.type = "button";
+      nb.addEventListener("click", startNextTimer);
+      nextRow.appendChild(nb);
+      box.appendChild(nextRow);
+    }
+    var fix = el("details", "timerfix");
+    fix.appendChild(el("summary", null, i18n("timer.wrongSpeech")));
+    timerStepSelect(
+      fix,
+      i18n("timer.changeSpeech"),
+      timer.step,
+      switchTimer,
     );
-    nb.addEventListener("click", function () {
-      closeTimerModal();
-      startTimer("reply");
-    });
-    box.appendChild(nb);
+    box.appendChild(fix);
   }
 
   var soundRow = el("div", "modalactions");
@@ -1848,6 +1966,11 @@ function buildTimerModalBox(box) {
   box.appendChild(modalCloseRow("timerModal", i18n("common.close")));
 }
 
+// Compact name for the widget; replies and unknown steps only show their type
+function timerShortLabel(step, type) {
+  if (!step || type === "reply") return TIMER_TYPES[type].label;
+  return shortLabel(timerStepLabel(step));
+}
 // Repaints the compact .bar widget (mobile top bar and desktop header)
 function paintTimer() {
   var host = document.getElementById("timerWidget");
@@ -1864,11 +1987,11 @@ function paintTimer() {
     host.appendChild(tabIcon("timer"));
     var clock = el("span", "timerclock");
     var label = el("span", "timerlabel");
-    var next = el("button", "timernext", i18n("timer.nextReply"));
+    var next = el("button", "timernext");
     next.type = "button";
     next.addEventListener("click", function (e) {
       e.stopPropagation();
-      startTimer("reply");
+      startNextTimer();
     });
     host.appendChild(clock);
     host.appendChild(label);
@@ -1900,12 +2023,17 @@ function paintTimer() {
     p.clock,
     fmtTimerClock(timerDisplayMs(elapsed, TIMER_TYPES[timer.type].durationMs)),
   );
-  setText(p.label, TIMER_TYPES[timer.type].label);
+  setText(p.label, timerShortLabel(timer.step, timer.type));
   p.label.classList.remove("hide");
-  p.next.classList.toggle(
-    "hide",
-    !(timer.type === "ffr" && elapsed >= TIMER_TYPES.ffr.durationMs),
-  );
+  var following = followingTimerStep();
+  if (following)
+    setText(
+      p.next,
+      i18n("timer.nextShort", {
+        speech: timerShortLabel(following, timerStepType(following)),
+      }),
+    );
+  p.next.classList.toggle("hide", !following || elapsed < timer.durationMs);
 }
 
 function connect() {
@@ -2431,6 +2559,7 @@ function resetRoomState() {
   ctc = 0;
   timer = {
     type: null,
+    step: null,
     status: "idle",
     durationMs: 0,
     elapsedMs: 0,
