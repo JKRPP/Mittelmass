@@ -129,7 +129,8 @@ var STRINGS_EN = {
   "lobby.tabOpentab": "Opentab",
   // Named in the other language, for those who can't read this one
   "lobby.tabLanguage": "Sprache",
-  "lobby.joiningRoom": "You are entering room {code}.",
+  "lobby.joiningRoom": "Join room {code}",
+  "lobby.joiningRoomOf": "Join room {code} by {chair}",
   "lobby.yourName": "Your name",
   "lobby.roomCode": "Room code",
   "lobby.roomCodeFor": "Room code for round {n}",
@@ -170,7 +171,6 @@ var STRINGS_EN = {
   "lobby.reopen": "Reenter room {code}",
   "lobby.connecting": "Connecting …",
   "lobby.errName": "Please enter your name.",
-  "lobby.errCode": "Please enter the room's code.",
   "lobby.errCreate": "Couldn't create room: {status}.",
   "lobby.errNoRoom": "Room {code} does not exist.",
   "lobby.errJoin": "Joining the room failed.",

@@ -130,7 +130,8 @@ var STRINGS_DE = {
   "lobby.tabOpentab": "Opentab",
   // Named in the other language, for those who can't read this one
   "lobby.tabLanguage": "Language",
-  "lobby.joiningRoom": "Du trittst Raum {code} bei.",
+  "lobby.joiningRoom": "Raum {code} beitreten",
+  "lobby.joiningRoomOf": "Raum {code} von {chair} beitreten",
   "lobby.yourName": "Dein Name",
   "lobby.roomCode": "Raumcode",
   "lobby.roomCodeFor": "Raumcode für Runde {n}",
@@ -172,7 +173,6 @@ var STRINGS_DE = {
   "lobby.reopen": "Raum {code} wieder öffnen",
   "lobby.connecting": "Verbinde …",
   "lobby.errName": "Bitte gib deinen Namen ein.",
-  "lobby.errCode": "Bitte gib einen Raumcode ein.",
   "lobby.errCreate": "Raum konnte nicht erstellt werden ({status}).",
   "lobby.errNoRoom": "Raum {code} gibt es nicht.",
   "lobby.errJoin": "Beitritt fehlgeschlagen.",

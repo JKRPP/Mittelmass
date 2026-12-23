@@ -126,7 +126,7 @@
         <!-- Mobile shows one pane per tab; desktop has the heading over the entry card and the other tabs over the right column -->
         <div class="dashtabs lobbytabs" id="lobbyTabs">
           <h2 class="lobbyhead" data-i18n="lobby.join"></h2>
-          <button type="button" id="ltNew" data-lt="new" aria-pressed="true"></button>
+          <button type="button" id="ltNew" data-lt="new" aria-pressed="true" data-i18n="lobby.tabNew"></button>
           <button type="button" id="ltRecent" data-lt="recent" aria-pressed="false">
             <span class="ltnarrow" data-i18n="lobby.tabRecent"></span>
             <span class="ltwide" data-i18n="lobby.recentHeading"></span>
@@ -136,10 +136,6 @@
         </div>
         <div class="lobbyrow">
         <div class="card lobbycard">
-          <div id="lobbyJoin" class="hide">
-            <!-- Filled with the room code by app.js -->
-            <p class="note" id="lobbyJoining" style="margin-top: 0"></p>
-          </div>
           <label class="sub" for="nm" style="display: block; margin: 10px 0 6px" data-i18n="lobby.yourName"></label>
           <input
             type="text"
@@ -168,7 +164,6 @@
             <button class="btn" id="btnJoinCode" data-i18n="lobby.joinButton"></button>
             <button class="btn ghost" id="btnCreate" data-i18n="lobby.createButton"></button>
           </div>
-          <button class="btn hide" id="btnJoin" data-i18n="lobby.joinButton"></button>
           <button class="btn ghost hide" id="btnInstall" data-i18n="lobby.install"></button>
           <p class="note hide" id="installNote" data-i18n="lobby.installNote"></p>
           <div class="err" id="lobbyErr"></div>
@@ -203,7 +198,7 @@
           </div>
         </div>
         <!-- Filled with the language icons by app.js -->
-        <div id="lobbyLang" class="lobbyrecent settingsgrid hide"></div>
+        <div id="lobbyLang" class="lobbyrecent settingsgrid langgrid hide"></div>
         </div>
         </div>
         <!-- Legal links centred at the bottom of the screen (pushed down by the lobby's full-height column) -->

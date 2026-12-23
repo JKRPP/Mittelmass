@@ -288,8 +288,13 @@ async def rate_limit(request: Request, call_next):
                     {"detail": "too many rooms created, slow down"}, status_code=429
                 )
         token = request.query_params.get("token")
-        # Joining needs no token, so adding one must not lift its limit
-        if token and path.startswith("/api/rooms/") and not path.endswith("/join"):
+        # Joining and looking up a room (/api/rooms/CODE) need no token, so adding one must not lift their limit
+        if (
+            token
+            and path.startswith("/api/rooms/")
+            and path.count("/") > 3
+            and not path.endswith("/join")
+        ):
             allowed = room_ip_limiter.allow(key) and api_limiter.allow(
                 "token:" + token[:64]
             )
@@ -519,6 +524,22 @@ async def create_room(body: CreateRoom):
             "is_chair": True,
             "motion": body.motion.strip(),
         }
+    finally:
+        con.close()
+
+
+@app.get("/api/rooms/{code}")
+async def room_info(code: str):
+    """Chair's name for the join popup; readable without a token, so it must not return anything else about the room"""
+    code = code.upper()
+    con = db()
+    try:
+        chair = con.execute(
+            "SELECT display_name FROM judges WHERE room_code=? AND is_chair=1", (code,)
+        ).fetchone()
+        if not chair:
+            raise HTTPException(404, "room not found")
+        return {"code": code, "chair": chair["display_name"]}
     finally:
         con.close()
 

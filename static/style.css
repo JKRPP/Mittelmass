@@ -2296,14 +2296,14 @@ tr.deducted td.l {
 #lobbyLang {
   padding-top: 8px;
 }
-#lobbyLang .settingsicon {
+.langgrid .settingsicon {
   padding: 10px;
   border: 1px solid transparent;
 }
-#lobbyLang .settingsicon[aria-pressed="true"] {
+.langgrid .settingsicon[aria-pressed="true"] {
   border-color: var(--line);
 }
-#lobbyLang .settingsicon[aria-pressed="true"] .settingscaption {
+.langgrid .settingsicon[aria-pressed="true"] .settingscaption {
   color: var(--ink);
   font-weight: 600;
 }
@@ -3524,6 +3524,25 @@ select {
   margin: 0 0 8px;
   font-size: 18px;
   font-weight: 500;
+}
+/* Join popup of a room link; the headline is the shared modal one, the code as in the recent-rooms table */
+.joinbox h2 {
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+.joincode {
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.joinbox .err:empty {
+  display: none;
+}
+.joinbox .langgrid {
+  margin: 14px 0 4px;
+}
+.joinbox .settingsicon .tabicon {
+  width: 40px;
+  height: 40px;
 }
 /* Tastenkürzel table: key caps in a fixed-width first column, descriptions wrap in the second */
 .shortcuttable td.l {

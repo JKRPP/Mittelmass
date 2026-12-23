@@ -130,7 +130,7 @@ class Page(Connection):
 
     async def join_room(self, code, name="Wing"):
         await self.open("/r/" + code, LOBBY)
-        await self.ev("document.getElementById('nm').value=$name;document.getElementById('btnJoin').click()", name=name)
+        await self.ev("document.getElementById('joinName').value=$name;document.getElementById('btnJoin').click()", name=name)
         await self.wait("ME && online")
         return await self.ev("ME.judge_id")
 
@@ -906,6 +906,10 @@ CODES = ["AAA" + c for c in "ACDEFGHJKMNPQRTUVWXY"]
 async def lobby(w):
     p = await w.page()
     code = await p.create_room("Kim")
+    guest = await w.page()
+    await guest.open("/r/" + code, LOBBY)
+    x = await guest.until("document.querySelector('#joinModal h2').textContent===i18n('lobby.joiningRoomOf',{code:'" + code + "',chair:'Kim'})")
+    await w.check("the join popup names the chair", x)
     listed = "[].map.call(document.querySelectorAll('.recentrow .recentcode'),function(c){return c.textContent})"
     # Five recent rooms, four unused for 100 days (the last with an unsent change), two missing from the list and one never uploaded
     await p.open("/", LOBBY)
@@ -1054,7 +1058,18 @@ async def backup(w):
     await p.ev("localStorage.clear();LS.set('opd.lobbyTab','recent')")
     await p.size(360, 740, True)
     await p.open("/r/" + code, LOBBY)
-    await w.check("a room link opens on the join form", await p.ev("document.getElementById('btnJoin').offsetWidth>0"))
+    popup = "document.getElementById('joinModal')"
+    x = await p.ev(f"[{popup}.querySelector('h2').textContent===i18n('lobby.joiningRoom',{{code:$c}}),{popup}.querySelectorAll('.langgrid button').length,document.documentElement.scrollWidth<=innerWidth]", c=code)
+    await w.check("a room link opens the join popup", x == [True, 2, True], x)
+    await p.ev("document.getElementById('joinName').value='';document.getElementById('btnJoin').click()")
+    await w.check("the popup asks for a name", await p.ev(f"{popup}.querySelector('.err').textContent===i18n('lobby.errName')"))
+    await p.ev(f"document.getElementById('joinName').value='Kim';document.getElementById('btnJoin').click()")
+    await w.check("the popup reports a missing room", await p.until(f"{popup}.querySelector('.err').textContent===i18n('lobby.errNoRoom',{{code:'{code}'}})"))
+    await p.ev("LS.set('opd.lang','de');setLanguage('en')")
+    await w.check("switching the language keeps popup and name", await p.until(LOBBY + " && LANG==='en' && document.getElementById('joinName').value==='Kim'"))
+    await p.ev(popup + ".click()")
+    x = await p.ev(f"[{popup},location.pathname,document.getElementById('nm').value,document.getElementById('rc').value]")
+    await w.check("dismissing it leaves the lobby filled in", x == [None, "/", "Kim", code], x)
     await p.ev("setLobbyTab('recent')")
     await w.check("the empty list fits a phone", await p.ev("document.documentElement.scrollWidth<=innerWidth"))
 
@@ -1063,13 +1078,13 @@ async def backup(w):
 async def lobby_layout(w):
     p = await w.page()
 
-    async def with_rooms(n, path="/"):
+    async def with_rooms(n):
         await p.open("/", LOBBY)
         await p.ev(
             "localStorage.clear();LS.set('opd.recent',$codes.map(function(c,i){return {code:c,name:'Kim',is_chair:true,filled:2,judges:3,ts:Date.now()-i,created:Date.now()}}))",
             codes=CODES[:n],
         )
-        await p.open(path, LOBBY)
+        await p.open("/", LOBBY)
         await p.ev("document.fonts.ready.then(function(){return 1})")
         await p.size(1400, 900)
 
@@ -1099,9 +1114,6 @@ async def lobby_layout(w):
     await with_rooms(3)
     x = await p.ev(measure)
     await w.check("a short list keeps its height", not x["scrolls"] and x["list"] < x["stack"] - 50, x)
-    await with_rooms(20, "/r/" + CODES[-1])
-    x = await p.ev(measure)
-    await w.check("a room link's page follows its shorter column", level(x), x)
     await p.size(360, 740, True)
     for path, ready in (("/", LOBBY), ("/datenschutz", "document.readyState==='complete' && document.querySelector('h1')")):
         await p.open(path, ready)

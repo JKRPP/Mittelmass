@@ -36,9 +36,9 @@ function i18n(key, params) {
     return params && params[name] !== undefined ? String(params[name]) : slot;
   });
 }
-// Appends a text with a DOM node in place of one {slot}, so a translation can move it within the sentence
-function appendI18nWithNode(parent, key, slot, node) {
-  var parts = i18n(key).split("{" + slot + "}");
+// Appends a text with a DOM node in place of one {slot}, so a translation can move it within the sentence; params fill the others
+function appendI18nWithNode(parent, key, slot, node, params) {
+  var parts = i18n(key, params).split("{" + slot + "}");
   parent.appendChild(document.createTextNode(parts[0]));
   parent.appendChild(node);
   parent.appendChild(document.createTextNode(parts[1] || ""));
@@ -1690,20 +1690,24 @@ function closeModal(id) {
     delete modalEscHandlers[id];
   }
 }
-// build(box) fills the box; returns the backdrop so callers can store state on it or focus into it
-function openModal(id, build) {
+// build(box) fills the box, onDismiss runs after an outside click or Escape; returns the backdrop so callers can store state on it or focus into it
+function openModal(id, build, onDismiss) {
   closeModal(id);
+  function dismiss() {
+    closeModal(id);
+    if (onDismiss) onDismiss();
+  }
   var backdrop = el("div", "modalbackdrop");
   backdrop.id = id;
   backdrop.addEventListener("click", function (e) {
-    if (e.target === backdrop) closeModal(id);
+    if (e.target === backdrop) dismiss();
   });
   var box = el("div", "modalbox");
   build(box);
   backdrop.appendChild(box);
   document.body.appendChild(backdrop);
   var esc = function (e) {
-    if (e.key === "Escape") closeModal(id);
+    if (e.key === "Escape") dismiss();
   };
   modalEscHandlers[id] = esc;
   document.addEventListener("keydown", esc);
@@ -2623,8 +2627,8 @@ function setLanguage(lang) {
           return;
         }
       } else {
-        // A name already typed in the lobby survives the reload
-        var typedName = document.getElementById("nm").value.trim();
+        // A name already typed in the lobby or join popup survives the reload
+        var typedName = lobbyNameField().value.trim();
         if (typedName) LS.set("opd.lastname", typedName);
       }
       LS.set("opd.lang", lang);
@@ -5434,7 +5438,7 @@ function themeSettingIcon(after) {
     },
   );
 }
-// Shared by the settings icon and the lobby's language tab
+// Shared by the settings icon and fillLanguageGrid()
 function languageChoices() {
   return [
     { label: i18n("settings.languageDe"), value: "de", icon: "set-lang-de" },
@@ -5448,6 +5452,18 @@ function languageSettingIcon() {
     LANG,
     setLanguage,
   );
+}
+// Fills a grid with one icon per language, for the lobby's language tab and the join popup
+function fillLanguageGrid(grid) {
+  languageChoices().forEach(function (c) {
+    var btn = settingsIconButton(c.icon, c.label, function () {
+      if (c.value !== LANG) setLanguage(c.value);
+    });
+    btn.tabIndex = 0; // The settings skip their icons, but here they are the only language control
+    btn.lang = c.value;
+    btn.setAttribute("aria-pressed", String(c.value === LANG));
+    grid.appendChild(btn);
+  });
 }
 function timerCountSettingIcon(after) {
   return settingsCycleIcon(
@@ -8663,7 +8679,7 @@ function confirmDeleteRooms(title, rooms) {
 }
 // Choice between old and all rooms, behind a small link so nothing is deleted by accident; each still asks for confirmation
 function openDeleteRoomsModal() {
-  var rooms = lobbyRooms();
+  var rooms = storedRooms();
   var old = rooms.filter(isOldRoom);
   openModal("deleteRoomsModal", function (box) {
     function choice(label, title, chosen) {
@@ -8882,17 +8898,10 @@ function openBackupModal() {
 document
   .getElementById("lobbyBackup")
   .addEventListener("click", openBackupModal);
-// Stored rooms shown in the lobby; a room link's own room is left out, as it is being joined
-function lobbyRooms() {
-  var here = urlCode();
-  return storedRooms().filter(function (r) {
-    return r.code !== here;
-  });
-}
 // Lobby table of the stored rooms in the schnellgrid look; a click (or Enter) on a row rejoins that room
 function renderRecentRooms() {
   var list = document.getElementById("lobbyRecentList");
-  var rooms = lobbyRooms();
+  var rooms = storedRooms();
   lobbyHasRecent = rooms.length > 0;
   list.innerHTML = "";
   document
@@ -8984,23 +8993,16 @@ function setLobbyJoinLink(link, round) {
     : i18n("lobby.roomCode");
 }
 function renderLobbyTabs() {
-  // A room link is for joining that room, so OpenTab stays out of the way there
-  var hasOt = !urlCode();
   var pane = lobbyTab;
-  if (pane === "ot" && !hasOt) pane = "new";
   if (pane === "new" && !isMobileViewport())
-    pane = lobbyHasRecent ? "recent" : hasOt ? "ot" : "lang";
+    pane = lobbyHasRecent ? "recent" : "ot";
   document.getElementById("v-lobby").classList.toggle("lt-new", pane === "new");
-  document.getElementById("ltNew").textContent = urlCode()
-    ? i18n("lobby.join")
-    : i18n("lobby.tabNew");
   [].forEach.call(
     document.querySelectorAll("#lobbyTabs button[data-lt]"),
     function (b) {
       b.setAttribute("aria-pressed", String(b.dataset.lt === pane));
     },
   );
-  document.getElementById("ltOpentab").classList.toggle("hide", !hasOt);
   document
     .getElementById("lobbyRecent")
     .classList.toggle("hide", pane !== "recent");
@@ -9022,15 +9024,7 @@ document.getElementById("lobbyTabs").addEventListener("click", function (e) {
   if (b.dataset.lt !== "lang") LS.set("opd.lobbyTab", b.dataset.lt);
   setLobbyTab(b.dataset.lt);
 });
-languageChoices().forEach(function (c) {
-  var btn = settingsIconButton(c.icon, c.label, function () {
-    if (c.value !== LANG) setLanguage(c.value);
-  });
-  btn.tabIndex = 0; // The settings skip their icons, but this is the pane's only control
-  btn.lang = c.value;
-  btn.setAttribute("aria-pressed", String(c.value === LANG));
-  document.getElementById("lobbyLang").appendChild(btn);
-});
+fillLanguageGrid(document.getElementById("lobbyLang"));
 
 // Lobby OpenTab pane: every tournament registered on this device with the judge's ballots
 var otTournamentOpen = {}; // tournament_id -> true while unfolded; all start folded, so opening the pane doesn't query OpenTab
@@ -9453,6 +9447,77 @@ function rejoinRecentRoom(code) {
   startSession(sess);
   resync();
 }
+// The join popup's name field while it is open, else the lobby's
+function lobbyNameField() {
+  return (
+    document.getElementById("joinName") || document.getElementById("nm")
+  );
+}
+// Popup a room link opens over the lobby; dismissing it leaves the plain lobby with name and code filled in
+function openJoinModal(code) {
+  var name = el("input");
+  openModal(
+    "joinModal",
+    function (box) {
+      box.classList.add("joinbox");
+      var head = el("h2");
+      appendI18nWithNode(
+        head,
+        "lobby.joiningRoom",
+        "code",
+        el("span", "joincode", code),
+      );
+      box.appendChild(head);
+      // Adds the chair's name once known; without it the headline stays as it is
+      fetch("/api/rooms/" + code)
+        .then(function (r) {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        })
+        .then(function (room) {
+          head.textContent = "";
+          appendI18nWithNode(
+            head,
+            "lobby.joiningRoomOf",
+            "code",
+            el("span", "joincode", code),
+            { chair: room.chair },
+          );
+        })
+        .catch(function () {});
+      name.type = "text";
+      name.id = "joinName";
+      name.autocomplete = "name";
+      name.enterKeyHint = "go";
+      name.placeholder = i18n("lobby.yourName");
+      name.setAttribute("aria-label", i18n("lobby.yourName"));
+      name.value = document.getElementById("nm").value;
+      box.appendChild(name);
+      var btn = el("button", "btn", i18n("lobby.join"));
+      btn.type = "button";
+      btn.id = "btnJoin";
+      var err = el("div", "err");
+      box.appendChild(err);
+      btn.addEventListener("click", function () {
+        doJoin(name.value.trim(), code, function (msg) {
+          err.textContent = msg;
+        });
+      });
+      name.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") btn.click();
+      });
+      var langs = el("div", "settingsgrid langgrid");
+      fillLanguageGrid(langs);
+      box.appendChild(langs);
+      box.appendChild(btn);
+    },
+    function () {
+      document.getElementById("nm").value = name.value;
+      document.getElementById("rc").value = code;
+      setHistoryUrl("replaceState", null, "/");
+    },
+  );
+}
 function showLobby() {
   var code = urlCode();
   document.getElementById("v-lobby").classList.remove("hide");
@@ -9462,27 +9527,15 @@ function showLobby() {
   document.getElementById("app").classList.remove("dashboard-mode");
   // Lets the desktop lobby widen past the phone column to fit the recent-rooms table
   document.getElementById("app").classList.add("lobby-mode");
-  if (code) {
-    var joining = document.getElementById("lobbyJoining");
-    joining.textContent = "";
-    appendI18nWithNode(
-      joining,
-      "lobby.joiningRoom",
-      "code",
-      el("b", null, code),
-    );
-    document.getElementById("lobbyJoin").classList.remove("hide");
-    document.getElementById("lobbyCreate").classList.add("hide");
-    document.getElementById("btnJoin").classList.remove("hide");
-  }
   var last = LS.get("opd.lastname", "");
   if (last) document.getElementById("nm").value = last;
   renderRecentRooms();
   // An empty room list is only for restoring a backup, so never open on it
   var tab = LS.get("opd.lobbyTab", "new");
   setLobbyTab(tab === "recent" && !lobbyHasRecent ? "new" : tab);
+  if (code) openJoinModal(code);
   setTimeout(function () {
-    document.getElementById("nm").focus();
+    lobbyNameField().focus();
   }, 100);
 }
 // The server reuses codes of expired rooms, so data stored here under another judge id belongs to an earlier room
@@ -9517,6 +9570,7 @@ function startSession(s) {
   recordRecentRoom(s.code, s.name, s.is_chair);
   if (!remote[ME.judge_id]) remote[ME.judge_id] = {};
   Object.assign(remote[ME.judge_id], mine);
+  closeModal("joinModal");
   document.getElementById("v-lobby").classList.add("hide");
   document.getElementById("app").classList.remove("lobby-mode");
   document.getElementById("main").classList.remove("hide");
@@ -9669,17 +9723,13 @@ function createRoom(name, btn, showErr, link) {
       openOfflineRoomModal(name, link);
     });
 }
-function doJoin(code, link) {
-  var name = document.getElementById("nm").value.trim();
+// Joins a room and opens it; showErr(msg) reports a rejection, link optionally ties the room to an OpenTab debate
+function doJoin(name, code, showErr, link) {
   if (!name) {
-    lobbyErr(i18n("lobby.errName"));
+    showErr(i18n("lobby.errName"));
     return;
   }
-  if (!code) {
-    lobbyErr(i18n("lobby.errCode"));
-    return;
-  }
-  lobbyErr("");
+  showErr("");
   fetch("/api/rooms/" + code + "/join", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -9695,12 +9745,9 @@ function doJoin(code, link) {
       enterServerRoom(data, link);
     })
     .catch(function (e) {
-      lobbyErr(e.message || i18n("lobby.errJoin"));
+      showErr(e.message || i18n("lobby.errJoin"));
     });
 }
-document.getElementById("btnJoin").addEventListener("click", function () {
-  doJoin(urlCode());
-});
 // With no code, offer to create a room instead; creating goes through btnCreate, which checks the name itself
 document.getElementById("btnJoinCode").addEventListener("click", function () {
   var code = document.getElementById("rc").value.trim().toUpperCase();
@@ -9715,17 +9762,18 @@ document.getElementById("btnJoinCode").addEventListener("click", function () {
     });
     return;
   }
-  doJoin(code, lobbyJoinLink);
+  doJoin(
+    document.getElementById("nm").value.trim(),
+    code,
+    lobbyErr,
+    lobbyJoinLink,
+  );
 });
 document.getElementById("rc").addEventListener("input", function () {
   this.value = this.value.toUpperCase();
 });
 document.getElementById("nm").addEventListener("keydown", function (e) {
-  if (e.key === "Enter") {
-    var c = urlCode();
-    if (c) doJoin(c);
-    else document.getElementById("btnCreate").click();
-  }
+  if (e.key === "Enter") document.getElementById("btnCreate").click();
 });
 // navigator.clipboard needs https or localhost, so fall back to execCommand("copy") on plain http
 function copyText(text) {

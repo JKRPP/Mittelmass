@@ -49,6 +49,12 @@ with TestClient(server.app) as c:
     check("wing joined as non-chair", w1["is_chair"] is False)
     check("wings get distinct tokens", w1["token"] != w2["token"])
 
+    # Looking up a room before joining
+    r = c.get(f"/api/rooms/{code.lower()}")
+    chair_name = next(j["name"] for j in c.get(f"/api/rooms/{code}/snapshot?token={chair['token']}").json()["judges"] if j["is_chair"])
+    check("the lookup gives the chair's name and nothing else", r.json() == {"code": code, "chair": chair_name}, r.json())
+    check("looking up an unknown room 404s", c.get("/api/rooms/ZZZZ").status_code == 404)
+
     # Same device rejoins
     again = c.post(
         f"/api/rooms/{code}/join", json={"name": "Ben", "client_id": "client-ben-0002"}
@@ -515,6 +521,9 @@ with TestClient(server.app) as c:
             for i in range(3)
         ]
         check("a token doesn't lift the join limit", joins == [404, 404, 429], joins)
+        server.api_limiter = server.SlidingWindowLimiter(max_hits=2, window_seconds=60)
+        lookups = [c.get(f"/api/rooms/ZZZZ?token=fake{i}").status_code for i in range(3)]
+        check("nor the lookup limit", lookups == [404, 404, 429], lookups)
     finally:
         server.api_limiter, server.room_ip_limiter = real_limiters
 
