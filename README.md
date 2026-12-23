@@ -62,13 +62,19 @@ the jury, where chairs can add offline judges or hand the chair role over to a w
 
 - **Reden**: Entry of individual speakers points using a school-grade layouted
 number pad. Chairs can give deductions via buttons only available to them.
+The **Notizen** tab above the number pad swaps it for a note on the selected criterion,
+with the criteria still in view to switch between notes. These are the same notes as in
+Einzelreden on desktop, only saved on the device; a pen marks criteria that have one.
 
 - **Team**: Entry of team points using the same layouted number pad. For fine
-adjustment between grade levels, plus / minus buttons are available.
+adjustment between grade levels, plus / minus buttons are available. Its **Notizen** tab
+works as in Reden, holds the notes from Teampunkte on desktop and shows the average of
+grades written in a note.
 
 - **Übersicht**: A table giving the judge an overview over their individual
 scores. Indicates if a speaker has recieved a deduction from a chair and
-gives each teams total.
+gives each teams total. The **Notizen** tab exports the judge's points and notes as
+on desktop: as text to copy or mail, or as a PDF via the fold-out below it.
 
 - **Chair**: A view for the chair to see the averaged result of the debate.
 Speeches and team point categories are shown ordered by highest to lowest

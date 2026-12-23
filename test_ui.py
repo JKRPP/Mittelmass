@@ -850,6 +850,124 @@ async def score_entry(w):
 
 
 @topic
+async def mobile_notes(w):
+    p = await w.page(390, 844, mobile=True)
+    await p.create_room()
+    await p.ev("showView('sheet');render()")
+    tab = "document.querySelectorAll('#dockSheet .padtabs > button')[$i].click();"
+    row = "document.querySelectorAll('#crits .crit')[$i].click();"
+    shown = "[document.getElementById('padHost').offsetHeight>0,document.getElementById('padHost-note').offsetHeight>0]"
+    focused = "document.activeElement.id==='padHost-note'"
+    text = "document.getElementById('padHost-note').value"
+    marks = "[].map.call(document.querySelectorAll('#crits .notemark'),function(m){return m.offsetWidth>0})"
+
+    x = await p.ev(shown)
+    await w.check("the keypad shows first", x == [True, False], x)
+    x = await p.ev(row + "[" + focused + "].concat(" + shown + ")", i=1)
+    await w.check("selecting a criterion there opens no keyboard", x == [False, True, False], x)
+    x = await p.ev(tab + "[" + focused + "].concat(" + shown + ")", i=1)
+    await w.check("the Notiz tab swaps the keypad for the focused note", x == [True, False, True], x)
+
+    await p.type("a-->b")
+    await p.ev("window.__ta=document.activeElement;render()")
+    await p.type("c")
+    x = await p.ev("[window.__ta===document.activeElement," + text + ",getNote(0,'auf')]")
+    await w.check("a render while typing keeps field and text", x == [True, "a→bc", "a→bc"], x)
+
+    x = await p.ev(row + "[" + focused + "," + text + "]", i=3)
+    await w.check("another criterion opens its own note", x == [True, ""], x)
+    await p.type("x")
+    x = await p.ev(marks)
+    await w.check("a pen marks criteria with a note, Sachverstand and Urteilskraft together", x == [False, True, False, True, True], x)
+    x = await p.ev("document.getElementById('next').click();[" + text + "," + marks + ".indexOf(true),getNote(0,'sacurt')]")
+    await w.check("the next speech has its own notes", x == ["", -1, "x"], x)
+    x = await p.ev("document.querySelector('#dockSheet .padnotefoot .btn').click();" + shown)
+    await w.check("Fertig brings the keypad back", x == [True, False], x)
+    x = await p.ev("document.documentElement.scrollWidth")
+    await w.check("nothing widens the page", x == 390, x)
+
+    # Team: same panel, one note per category; the low window stands in for an open keyboard
+    await p.size(390, 420, mobile=True)
+    await p.ev("ct=0;ctc=0;showView('team');render()")
+    x = await p.ev("[document.getElementById('tpadHost').offsetHeight>0,document.getElementById('tpadHost-note').offsetHeight>0]")
+    await w.check("team: the keypad shows first, whatever Reden shows", x == [True, False], x)
+    await p.ev("document.querySelectorAll('#dockTeam .padtabs > button')[1].click()")
+    await p.type("d")
+    await p.ev("document.querySelectorAll('#tcrits .crit')[4].click()")
+    await p.type("e")
+    x = await p.ev("[getTeamNote(0,'eroef'),getTeamNote(0,'zfrag'),getTeamNote(1,'zfrag')]")
+    await w.check("team: each category has its own note", x == ["d", "e", ""], x)
+    x = await p.ev("[].map.call(document.querySelectorAll('#tcrits .notemark'),function(m){return m.offsetWidth>0})")
+    await w.check("team: a pen marks categories with a note", x == [True, False, False, False, True, False, False], x)
+    x = await p.until("(function(){var r=document.getElementById('tpadHost-note').getBoundingClientRect();return scrollY>0 && r.top>=0 && r.bottom<=innerHeight})()")
+    await w.check("team: the note scrolls into view under the longer list", x)
+    topic = "document.querySelector('#dockTeam .padnotefoot span').textContent"
+    x = await p.ev(topic)
+    await w.check("team: without grades only the category's name shows", x == "Zwischenfragen", x)
+    await p.type(" 2+ 2")
+    x = await p.ev("[" + topic + ",mid(convert(12,30))]")
+    await w.check("team: the grades' average follows the name while typing", x[0] == f"Zwischenfragen: Ø 2+ ({x[1]} Pkt.)", x)
+    x = await p.ev("LS.set(KEY_GRADE_FIRST_LS_KEY.team,'letters');setTeamNote(0,'zfrag','A B');render();" + topic)
+    await w.check("team: letter grades count too", x.startswith("Zwischenfragen: Ø ") and "A, B" in x, x)
+    await p.ev("LS.set(KEY_GRADE_FIRST_LS_KEY.team,'');setTeamNote(0,'zfrag','e');render()")
+    x = await p.ev("document.getElementById('tnext').click();document.getElementById('tpadHost-note').value")
+    await w.check("team: the other team has its own notes", x == "", x)
+
+    await p.wait("(LS.get('opd.notes.'+ME.code,{})||{})['s0|auf']==='a→bc'")
+    await p.size(1400, 900)
+    await p.ev("cs=0;setDashboardView('blatt');render()")
+    x = await p.ev("document.getElementById('blatt-note-0-auf').value")
+    await w.check("the desktop sheet shows the same note", x == "a→bc", x)
+    x = await p.ev("setDashboardView('teampoints');render();document.getElementById('teampoints-note-t0-zfrag').value")
+    await w.check("desktop Teampunkte shows the same note", x == "e", x)
+
+
+@topic
+async def mobile_export(w):
+    p = await w.page(390, 844, mobile=True)
+    await p.create_room()
+    await p.ev("write('s0','spr',12);setNote(0,'spr','gute Bilder');showView('matrix');render()")
+    tab = "document.querySelectorAll('#v-matrix .dashtabs > button')[$i].click();"
+    x = await p.ev("[!!document.querySelector('#v-matrix #matrix table'),!!document.querySelector('#v-matrix .notesexporttext')]")
+    await w.check("Übersicht opens on the scores", x == [True, False], x)
+    x = await p.ev(tab + "[document.querySelector('#v-matrix .notesexporttext').textContent===exportText(),exportText().indexOf('gute Bilder')>0]", i=1)
+    await w.check("the Notizen tab shows the export text", x == [True, True], x)
+    x = await p.ev("[].map.call(document.querySelectorAll('#v-matrix .notesexportbtn'),function(b){return b.textContent})")
+    await w.check("with buttons to copy and to mail it", x == ["Text kopieren", "Per Mail senden"], x)
+    await p.ev("window.__copied='';copyText=function(t){window.__copied=t;return Promise.resolve()}")
+    x = await p.ev("document.querySelector('#v-matrix .notesexportbtn').click();window.__copied===exportText()")
+    await w.check("the copy button copies all of it", x)
+    x = await p.ev("document.querySelectorAll('#v-matrix .notesexportbtn')[1].click();!!document.getElementById('confirmModal')")
+    await w.check("the mail button explains the steps first", x)
+    await p.ev("document.querySelector('#confirmModal .btn.ghost').click()")
+
+    options = "[].filter.call(document.querySelectorAll('#v-matrix .exportoption'),function(b){return b.checkVisibility()}).length"
+    x = await p.ev(options)
+    await w.check("the PDF options are folded away", x == 0, x)
+    x = await p.ev("document.querySelector('#v-matrix summary').click();[" + options + ",document.documentElement.scrollWidth]")
+    await w.check("unfolded, the chair gets all three within the page's width", x == [3, 390], x)
+    x = await p.ev(
+        "(function(){var n=0;window.print=function(){n++};document.querySelectorAll('#v-matrix .exportoption')[2].click();"
+        "return [n,document.getElementById('printSheet').textContent.indexOf('gute Bilder')>0]})()"
+    )
+    await w.check("an option prints the notes", x == [1, True], x)
+
+    x = await p.ev("(function(){var n=document.querySelector('#v-matrix .notesexporttext');render();return n===document.querySelector('#v-matrix .notesexporttext')})()")
+    await w.check("a render without changes leaves the export alone", x)
+    await p.until("document.querySelector('#v-matrix details').open && pdfExportOpen")
+    x = await p.ev("write('s0','auf',9);render();[document.querySelector('#v-matrix .notesexporttext').textContent===exportText(),document.querySelector('#v-matrix details').open]")
+    await w.check("a changed score updates it and keeps the options open", x == [True, True], x)
+    x = await p.ev(tab + "!!document.querySelector('#v-matrix #matrix table')", i=0)
+    await w.check("Wertung leads back to the scores", x)
+
+    code = await p.ev("ME.code")
+    wing = await w.page(390, 844, mobile=True)
+    await wing.join_room(code)
+    x = await wing.ev("showView('matrix');render();" + tab + "document.querySelector('#v-matrix summary').click();" + options, i=1)
+    await w.check("a wing gets no averages before the chair shares them", x == 1, x)
+
+
+@topic
 async def shortcuts(w):
     p = await w.page()
     await p.create_room()

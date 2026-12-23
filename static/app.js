@@ -577,7 +577,8 @@ function noteGradeTokens(text, mode) {
   }
   return tokens;
 }
-function noteGradeAverageHint(text, max, mode) {
+// With a topic, the short form for phones that starts with it
+function noteGradeAverageHint(text, max, mode, topic) {
   var tokens = noteGradeTokens(text, mode);
   if (!tokens.length) return "";
   var sum = 0;
@@ -587,10 +588,14 @@ function noteGradeAverageHint(text, max, mode) {
   var avg = Math.round(sum / tokens.length);
   var mark = markOf(avg).mark;
   var pts = mid(convert(avg, max));
-  var hint = i18n("grade.notesAverage", {
+  var params = {
+    topic: topic,
     grade: mark && mark.trim() ? styledMark(mark, mode) : avg,
     points: pts,
-  });
+  };
+  var hint = topic
+    ? i18n("grade.notesAverageShort", params)
+    : i18n("grade.notesAverage", params);
   // A bare letter may just be a word ("A good point"), so say that it counts
   var bare = tokens.filter(function (tok, i) {
     return /^[A-F]$/.test(tok) && tokens.indexOf(tok) === i;
@@ -2561,6 +2566,8 @@ function resetRoomState() {
   cc = 0;
   ct = 0;
   ctc = 0;
+  SHEET_NOTES.open = false;
+  TEAM_NOTES.open = false;
   timer = {
     type: null,
     step: null,
@@ -3033,6 +3040,141 @@ function pickSpeaker(v) {
   }
   render();
 }
+// Note group (see BLATT_GROUPS) of a speaker criterion
+function noteGroupOf(c) {
+  return BLATT_GROUPS.filter(function (g) {
+    return g.critIdx.indexOf(c) !== -1;
+  })[0];
+}
+// Pen beside a criterion's name, shown by paintNoteMarks() once it has a note
+function noteMark() {
+  var mark = el("span", "notemark");
+  mark.setAttribute("role", "img");
+  mark.setAttribute("aria-label", i18n("entry.hasNote"));
+  mark.appendChild(tabIcon("pen"));
+  return mark;
+}
+// Notes in place of the mobile keypad on Reden and Team; get, set and label take a row of the criteria list, open is UI only; average is optional
+var SHEET_NOTES = {
+  padId: "padHost",
+  rowsId: "crits",
+  open: false,
+  row: function () {
+    return cc;
+  },
+  label: function (c) {
+    return noteGroupOf(c).label;
+  },
+  get: function (c) {
+    return getNote(cs, noteGroupOf(c).key);
+  },
+  set: function (c, text) {
+    setNote(cs, noteGroupOf(c).key, text);
+  },
+};
+var TEAM_NOTES = {
+  padId: "tpadHost",
+  rowsId: "tcrits",
+  open: false,
+  row: function () {
+    return ctc;
+  },
+  label: function (c) {
+    return TEAMCATS[c].label;
+  },
+  get: function (c) {
+    return getTeamNote(ct, TEAMCATS[c].key);
+  },
+  set: function (c, text) {
+    setTeamNote(ct, TEAMCATS[c].key, text);
+  },
+  average: function (c) {
+    var cat = TEAMCATS[c];
+    var mode = keyGradeMode("team");
+    return noteGradeAverageHint(this.get(c), cat.max, mode, cat.label);
+  },
+};
+function paintNoteMarks(f) {
+  [].forEach.call(
+    document.querySelectorAll("#" + f.rowsId + " .notemark"),
+    function (mark, c) {
+      mark.classList.toggle("hide", !f.get(c).trim());
+    },
+  );
+}
+// Category name below the note, followed by the average of the grades in it
+function paintNoteTopic(f) {
+  var c = f.row();
+  f.topic.textContent = (f.average && f.average(c)) || f.label(c);
+}
+// Built once, so other judges' updates don't interrupt typing
+function buildPadNotes(f) {
+  var pad = document.getElementById(f.padId);
+  f.tabs = el("div", "dashtabs padtabs");
+  [i18n("common.points"), i18n("entry.note")].forEach(function (label, i) {
+    var b = el("button", null, label);
+    b.addEventListener("click", function () {
+      f.open = i === 1;
+      render();
+      if (f.open) focusPadNote(f);
+    });
+    f.tabs.appendChild(b);
+  });
+  pad.parentNode.insertBefore(f.tabs, pad);
+
+  f.panel = el("div");
+  f.ta = el("textarea", "padnote");
+  f.ta.id = f.padId + "-note";
+  f.ta.rows = 3;
+  f.ta.addEventListener("input", function () {
+    applyNoteAutoReplace(f.ta);
+    f.set(f.row(), f.ta.value);
+    paintNoteMarks(f);
+    paintNoteTopic(f);
+  });
+  f.panel.appendChild(f.ta);
+  var foot = el("div", "padnotefoot");
+  f.topic = el("span");
+  foot.appendChild(f.topic);
+  var done = el("button", "btn", i18n("entry.noteDone"));
+  done.addEventListener("click", function () {
+    f.open = false;
+    render();
+  });
+  foot.appendChild(done);
+  f.panel.appendChild(foot);
+  pad.parentNode.appendChild(f.panel);
+}
+function renderPadNotes(f) {
+  if (!f.ta) buildPadNotes(f);
+  var label = f.label(f.row());
+  var text = f.get(f.row());
+  if (f.ta.value !== text) f.ta.value = text;
+  f.ta.placeholder = i18n("sheet.notesOn", { topic: label });
+  f.ta.setAttribute("aria-label", f.ta.placeholder);
+  paintNoteTopic(f);
+  document.getElementById(f.padId).classList.toggle("hide", f.open);
+  f.panel.classList.toggle("hide", !f.open);
+  [].forEach.call(f.tabs.children, function (b, i) {
+    b.setAttribute("aria-pressed", String((i === 1) === f.open));
+  });
+  paintNoteMarks(f);
+}
+// Must run within the tap itself, otherwise iOS keeps the keyboard closed
+function focusPadNote(f) {
+  f.ta.focus();
+  f.ta.selectionStart = f.ta.selectionEnd = f.ta.value.length;
+  // Once the keyboard is up, shows the criteria from the top, or as many as fit above the note
+  setTimeout(function () {
+    if (document.activeElement !== f.ta) return;
+    var vv = window.visualViewport;
+    var top = vv ? vv.offsetTop : 0;
+    var height = vv ? vv.height : window.innerHeight;
+    var rowsTop = document.getElementById(f.rowsId).getBoundingClientRect().top;
+    var noteEnd = f.ta.getBoundingClientRect().bottom + 8;
+    window.scrollBy(0, Math.max(rowsTop - top, noteEnd - top - height));
+  }, 350);
+}
 function renderSheet() {
   // Speech as the title, the speaker's name on its own line below
   document.getElementById("spkName").textContent = SPEAKERS[cs].label;
@@ -3054,6 +3196,7 @@ function renderSheet() {
     );
     row.tabIndex = 0;
     row.appendChild(el("span", "nm", cr.label));
+    row.appendChild(noteMark());
     var rt = el("span", "rt");
     rt.appendChild(el("span", "mk", m ? m.name : ""));
     rt.appendChild(el("span", "vl", v === null ? "—" : String(v)));
@@ -3061,9 +3204,11 @@ function renderSheet() {
     row.addEventListener("click", function () {
       cc = i;
       render();
+      if (SHEET_NOTES.open) focusPadNote(SHEET_NOTES);
     });
     host.appendChild(row);
   });
+  renderPadNotes(SHEET_NOTES);
   var deduRow = document.getElementById("deduRow");
   deduRow.classList.toggle("hide", !ME.is_chair);
   var lvl = deductionLevel(cs);
@@ -3139,6 +3284,7 @@ function renderTeam() {
       "crit" + (v === null ? " empty" : "") + (i === ctc ? " live" : ""),
     );
     row.appendChild(el("span", "nm", cat.label));
+    row.appendChild(noteMark());
     var rt = el("span", "rt");
     if (v === null) {
       rt.appendChild(el("span", "mk", ""));
@@ -3165,9 +3311,11 @@ function renderTeam() {
     row.addEventListener("click", function () {
       ctc = i;
       render();
+      if (TEAM_NOTES.open) focusPadNote(TEAM_NOTES);
     });
     host.appendChild(row);
   });
+  renderPadNotes(TEAM_NOTES);
   document.getElementById("tmTot").textContent = String(teamPunkte(ct));
   document.getElementById("tmMax").textContent = String(TEAM_MAX);
 
@@ -3204,7 +3352,7 @@ function shortLabel(text) {
     .replace(i18n("team.opp"), i18n("team.oppShort"));
 }
 // Read-only mobile counterpart of the desktop Komplette Wertung tables (same schnellgrid look, short headers)
-function renderMatrix() {
+function buildMatrixTables() {
   var h = [
     '<table class="schnelltable schnellgrid matrixgrid"><tr><th class="l">' +
       esc(i18n("common.speech")) +
@@ -3286,8 +3434,54 @@ function renderMatrix() {
     );
   });
   h.push("</table>");
-  document.getElementById("matrix").innerHTML = h.join("");
-  applyPickedRow(document.getElementById("v-matrix"));
+  var tables = el("div");
+  tables.id = "matrix";
+  tables.innerHTML = h.join("");
+  return tables;
+}
+// Whether the PDF options below the mobile text export are unfolded (UI only)
+var pdfExportOpen = false;
+// Mobile counterpart of the desktop Export view's text and PDF tabs
+function buildMobileExport() {
+  var wrap = buildTextExportSection();
+  var pdf = el("details", "pdfexport");
+  pdf.open = pdfExportOpen;
+  pdf.addEventListener("toggle", function () {
+    pdfExportOpen = pdf.open;
+  });
+  pdf.appendChild(el("summary", null, i18n("export.tabPdf")));
+  pdf.appendChild(buildNotesExportSection());
+  wrap.appendChild(pdf);
+  return wrap;
+}
+var mobileExportShown = ""; // What the open export was built from
+// Mobile Übersicht: own scores and the notes export as folder tabs
+function renderMatrix() {
+  var root = document.getElementById("v-matrix");
+  // Other judges' updates leave an unchanged export alone, so they don't reset its scrolling or a text selection
+  var shown =
+    dashSectionByView.matrix === "notes"
+      ? JSON.stringify([ME.code, canSeeRoomResults(), exportText()])
+      : "";
+  if (shown && shown === mobileExportShown) return;
+  mobileExportShown = shown;
+  root.innerHTML = "";
+  root.appendChild(
+    dashTabbedSheet(
+      "matrix",
+      [
+        {
+          key: "scores",
+          label: i18n("dash.tabScores"),
+          build: buildMatrixTables,
+        },
+        { key: "notes", label: i18n("entry.note"), build: buildMobileExport },
+      ],
+      null,
+      renderMatrix,
+    ),
+  );
+  applyPickedRow(root);
 }
 
 // Tap-to-highlight in mobile Übersicht/Chair, kept as table class + first-cell text across rebuilds; per view "main" and "sub" (breakdown) slots

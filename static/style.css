@@ -780,14 +780,59 @@ body {
   color: var(--ink-3);
   margin: 10px 0 2px 4px;
 }
-hr.sep {
-  border: 0;
-  border-top: 1px solid var(--line);
-  margin: 8px 0;
+.crit .notemark {
+  flex: 1;
+  margin-left: 6px;
+  color: var(--ink-3);
 }
-/* Soft rule so the score rows and Notenskala keypad read as one tool */
-.dockpad > hr.sep {
-  border-top-color: var(--line-2);
+.crit.live .notemark {
+  color: var(--paper);
+}
+.notemark .tabicon {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+/* Punkte/Notizen tabs over the mobile keypad; border-image runs the rule to the screen edges like the top bar's */
+.dashtabs.padtabs {
+  margin: 8px 0;
+  /* The 1px bottom padding is where the rule shows, the pressed tab covers it */
+  padding: 0 0 1px;
+  border-bottom: 0;
+  border-image: linear-gradient(to top, var(--line) 1px, transparent 1px) fill 0 /
+    0 / 0 100vw;
+}
+.dashtabs.padtabs > button {
+  min-height: 34px;
+  justify-content: center;
+}
+/* At least 16px, or iOS zooms in on focus */
+.padnote {
+  display: block;
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  padding: 9px 12px;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  resize: none;
+}
+.padnotefoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.padnotefoot .btn {
+  width: auto;
+  margin-top: 0;
+  padding: 10px 20px;
 }
 /* Lobby recent rooms: a grid table below the card on mobile, beside it on desktop */
 .lobbyrecent {
@@ -2250,8 +2295,9 @@ tr.deducted td.l {
   padding: 4px 6px;
   white-space: normal;
 }
-/* Mobile Chair: the desktop dashTabbedSheet at phone scale, no own scroll box or page gutters */
+/* Mobile Chair and Übersicht: the desktop dashTabbedSheet at phone scale, no own scroll box or page gutters */
 #v-chair .dashsheet,
+#v-matrix .dashsheet,
 #v-offlinem .dashsheet {
   flex: none;
   overflow: visible;
@@ -2259,6 +2305,7 @@ tr.deducted td.l {
 }
 /* Phone-scale folder tabs (mobile Chair view and mobile lobby); the rule is drawn by border-image so it runs to the screen edges */
 #v-chair .dashtabs,
+#v-matrix .dashtabs,
 #v-lobby .dashtabs,
 #v-offlinem .dashtabs {
   margin: 0;
@@ -2268,6 +2315,7 @@ tr.deducted td.l {
     0 / 0 / 0 100vw;
 }
 #v-chair .dashtabs > button,
+#v-matrix .dashtabs > button,
 #v-lobby .dashtabs > button,
 #v-offlinem .dashtabs > button {
   font-size: 12px;
@@ -2328,13 +2376,45 @@ tr.deducted td.l {
   }
 }
 #v-chair .dashtabs > button[aria-pressed="true"],
+#v-matrix .dashtabs > button[aria-pressed="true"],
 #v-lobby .dashtabs > button[aria-pressed="true"],
 #v-offlinem .dashtabs > button[aria-pressed="true"] {
   padding-bottom: 6px;
 }
 #v-chair .dashtabbody,
+#v-matrix .dashtabbody,
 #v-offlinem .dashtabbody {
   padding-top: 12px;
+}
+/* Mobile notes export: low enough that the buttons and the PDF options stay in view */
+#v-matrix .notesexporttext {
+  max-height: 45vh;
+}
+#v-matrix .notesexportbtn {
+  flex: 1;
+  padding: 10px 6px;
+}
+.pdfexport summary {
+  padding: 10px 0;
+  font-size: 14px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+#v-matrix .exportoptions {
+  gap: 8px;
+  margin-top: 0;
+}
+#v-matrix .exportoption {
+  flex: 1 1 0;
+  min-width: 0;
+}
+#v-matrix .exportoption .tabicon {
+  width: 92px;
+  height: 92px;
+  stroke-width: 0.6;
+}
+#v-matrix .exportoption .settingscaption {
+  font-size: 13px;
 }
 .chairsubhead {
   margin: 18px 0 8px;

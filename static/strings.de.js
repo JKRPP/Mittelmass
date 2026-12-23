@@ -105,6 +105,7 @@ var STRINGS_DE = {
   "grade.none": "Keine Leistung",
   "grade.pointsHint": "{n} Punkte",
   "grade.notesAverage": "Schnitt der Noten in Notizen: {grade} ({points} Pkt.)",
+  "grade.notesAverageShort": "{topic}: Ø {grade} ({points} Pkt.)",
   // Added to the average when the notes contain grades without + or -
   "grade.notesLetterOne": "„{letter}“ wird als Note gezählt",
   "grade.notesLetterMany": "{letters} werden als Noten gezählt",
@@ -339,9 +340,11 @@ var STRINGS_DE = {
   "offline.orderSpeechTip": "Erst alle Jurierenden einer Rede",
 
   // Score entry on the phone
-  "entry.myScores": "Meine Wertung",
   "entry.moreValues": "Weitere Werte",
   "entry.fewerValues": "Weitere Werte ausblenden",
+  "entry.note": "Notizen",
+  "entry.noteDone": "Fertig",
+  "entry.hasNote": "Hat Notizen",
 
   // Desktop speech, team point and notes sheets
   "sheet.previousTip": "Vorherige Rede (Alt+,)",

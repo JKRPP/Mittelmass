@@ -394,12 +394,8 @@
             </div>
           </section>
 
-          <section id="v-matrix" class="hide">
-            <div class="card">
-              <h2 data-i18n="entry.myScores"></h2>
-              <div id="matrix"></div>
-            </div>
-          </section>
+          <!-- Built by renderMatrix: folder tabs for the scores and the notes export -->
+          <section id="v-matrix" class="hide"></section>
 
           <!-- Built by renderChair: folder tabs for the chair, spread tables only for wings -->
           <section id="v-chair" class="hide"></section>
@@ -408,11 +404,10 @@
           <section id="v-offlinem" class="hide"></section>
 
           <div class="dockpad hide" id="dockSheet">
-            <hr class="sep" />
+            <!-- renderPadNotes adds the Punkte/Notizen tabs and the note field around the keypad -->
             <div id="padHost"></div>
           </div>
           <div class="dockpad hide" id="dockTeam">
-            <hr class="sep" />
             <div id="tpadHost"></div>
           </div>
         </div>
@@ -491,6 +486,10 @@
           </nav>
         </div>
         <div id="iconTemplates" hidden>
+          <svg class="tabicon" data-icon="pen" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M2.6 17.4L4 12.9L13.9 3.1L17 6.1L7 16.1Z" />
+            <path d="M11.8 5.2L14.8 8.2" />
+          </svg>
           <svg
             class="tabicon"
             data-icon="offline"

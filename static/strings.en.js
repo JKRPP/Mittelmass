@@ -104,6 +104,7 @@ var STRINGS_EN = {
   "grade.none": "Nothing",
   "grade.pointsHint": "{n} points",
   "grade.notesAverage": "Grade average: {grade} ({points} pts.)",
+  "grade.notesAverageShort": "{topic}: Ø {grade} ({points} pts.)",
   // Added to the average when the notes contain grades without + or -
   "grade.notesLetterOne": "Counting '{letter}' as a grade",
   "grade.notesLetterMany": "Counting {letters} as grades",
@@ -331,9 +332,11 @@ var STRINGS_EN = {
   "offline.orderSpeechTip": "All adjudicators of one speech first",
 
   // Score entry on the phone
-  "entry.myScores": "My scores",
   "entry.moreValues": "Further values",
   "entry.fewerValues": "Hide additional values",
+  "entry.note": "Notes",
+  "entry.noteDone": "Done",
+  "entry.hasNote": "Has notes",
 
   // Desktop speech, team point and notes sheets
   "sheet.previousTip": "Previous speech (Alt+,)",
