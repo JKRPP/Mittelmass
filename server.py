@@ -156,10 +156,11 @@ async def lifespan(app: FastAPI):
            ) WHERE last_used_at=0"""
     )
     con.commit()
-    con.close()
     cleanup = asyncio.create_task(cleanup_daily())
     yield
     cleanup.cancel()
+    # Stays open but idle until here: when the last connection closes, SQLite merges and deletes the WAL file, which made every save slow
+    con.close()
 
 
 async def cleanup_daily() -> None:
