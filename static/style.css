@@ -1896,7 +1896,8 @@ tr.deducted td.l {
 }
 
 /* Trainee columns: shown for context but visibly excluded from Ø and Spread */
-.ballottable .trainee {
+.ballottable .trainee,
+.dtbl .trainee {
   color: var(--ink-3);
   opacity: 0.6;
   font-style: italic;
@@ -1979,7 +1980,7 @@ tr.deducted td.l {
   border-left: 0;
   border-right: 0;
 }
-/* Wertung controls: small folder tabs joining the table's grey header, trainee toggle on the right */
+/* Wertung controls: small folder tabs joining the table's grey header, trainee toggles on the right */
 .dashwcontrols,
 .dashwtabs {
   display: flex;
@@ -1991,6 +1992,10 @@ tr.deducted td.l {
 }
 .dashwtabs {
   gap: 3px;
+}
+.dashwtoggles {
+  display: flex;
+  gap: 16px;
 }
 .dashwtabs button {
   border: 1px solid var(--line-2);
@@ -2018,7 +2023,6 @@ tr.deducted td.l {
 }
 .dashwcontrols .dashtraineetoggle {
   padding-bottom: 6px;
-  color: var(--ink-2);
 }
 /* Header outlined like the rows below, so it is exactly as wide as them and the tabs above */
 #v-dashboard .dashwtable > tr:first-child > th {
@@ -2432,8 +2436,17 @@ tr.deducted td.l {
   letter-spacing: 0.08em;
   color: var(--ink);
 }
-.chairrelease + .choicetoggle {
+.chairrelease + .chairtoggles {
   margin-top: 12px;
+}
+.chairtoggles .choicetoggle + .choicetoggle {
+  margin-top: 6px;
+}
+/* Equal widths, so the stacked switches line up */
+.chairtoggles .choicetoggle button {
+  width: 112px;
+  padding: 7px 4px;
+  white-space: nowrap;
 }
 .choicetoggle button {
   position: relative;
@@ -3574,9 +3587,45 @@ select {
   gap: 5px;
   font-size: 12px;
   font-weight: 400;
-  color: var(--ink-3);
+  color: var(--ink-2);
   cursor: pointer;
   white-space: nowrap;
+}
+/* Square box in the app's own colours instead of the browser's */
+.dashtraineetoggle input {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 0;
+  background: var(--paper);
+  cursor: pointer;
+}
+.dashtraineetoggle:hover,
+.dashtraineetoggle:has(input:checked) {
+  color: var(--ink);
+}
+.dashtraineetoggle:hover input {
+  border-color: var(--ink-2);
+}
+.dashtraineetoggle input:checked {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+.dashtraineetoggle input:checked::before {
+  content: "";
+  width: 4px;
+  height: 8px;
+  margin-top: -2px;
+  border: solid var(--paper);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
 }
 .modalbackdrop {
   position: fixed;

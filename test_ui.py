@@ -374,6 +374,14 @@ async def sync(w):
     # Any exception while rendering fails the topic
     await chair.ev("addOfflineJudge('Off');['namen','dashboard','schnell','blatt','teampoints','notes','offline','opentab','settings'].forEach(function(v){setDashboardView(v);render()})")
     await chair.ev("['einzel','wertung','ballot'].forEach(function(t){setDashboardView('dashboard');dashSectionByView.dashboard=t;render()})")
+    await chair.ev("setDashboardView('dashboard');dashSectionByView.dashboard='wertung';dashboardSelected={kind:'speaker',s:0};render()")
+    cols = "[].map.call(document.querySelectorAll('#v-dashboard .dashwtable, #v-dashboard .dashwexp table'),function(t){return t.rows[0].querySelectorAll('.trainee').length})"
+    x = [await chair.ev("[peers[$id].hidden]", id=wing_id), await chair.ev(cols)]
+    await chair.ev("document.querySelector('#v-dashboard .dashwtoggles input').click()")
+    x.append(await chair.ev(cols))
+    await chair.ev("document.querySelector('#v-dashboard .dashwtoggles input').click()")
+    x.append(await chair.ev(cols))
+    await w.check("trainee columns are shown, hidden and shown again", x == [[True], [1, 1], [0, 0], [1, 1]], x)
     await chair.size(400, 800, True)
     await chair.ev("['namen','sheet','team','matrix','chair','offlinem'].forEach(function(v){showView(v);render()})")
     await chair.ev("['spreads','result','ballot','jury','opentab'].forEach(function(t){showView('chair');dashSectionByView.chairm=t;render()})")
@@ -691,6 +699,48 @@ async def results(w):
     await chair.ev(BALLOT, wing=wing_id)
     x = (await chair.ev(PAYLOAD))["speeches"][1]
     await w.check("also in what OpenTab gets", [x["a"]["total"], x["w"]["total"]] == [0, 10], x)
+
+
+@topic
+async def mobile_spreads(w):
+    chair, wing, code, _ = await w.chair_and_wing()
+    trainee = await w.page()
+    trainee_id = await trainee.join_room(code, "Wing")  # Same name as the wing: columns must stay apart
+    for page, value in (chair, 8), (wing, 10), (trainee, 2):
+        await page.ev("CRITERIA.forEach(function(c){write('s0',c.key,$v)})", v=value)
+        await page.wait(SYNCED)
+    await chair.wait("Object.keys(remote).filter(function(i){return Object.keys(remote[i]).length===CRITERIA.length}).length===3")
+    desktop = "[document.querySelectorAll('.dashwtabs button').length,document.querySelectorAll('.dashwtoggles input').length]"
+    mobile = "document.querySelectorAll('.chairtoggles .choicetoggle').length"
+    await chair.ev("setDashboardView('dashboard');dashSectionByView.dashboard='wertung';render()")
+    x = [await chair.ev(desktop)]
+    await chair.ev("confirmHiddenToggle($id,'Wing',true);" + CONFIRM, id=trainee_id)
+    x.append(await chair.ev(desktop))
+    await chair.wait(SYNCED)
+    await w.check("desktop offers the trainee toggles once there is a trainee", x == [[3, 0], [3, 2]], x)
+    await chair.size(360, 800, True)
+    await chair.ev("showView('chair');dashSectionByView.chairm='spreads';openSpread={s0:true};render()")
+    rows = """(function(){function t(r){return [].map.call(r.cells,function(c){return c.textContent})}
+      var d=document.querySelector('#v-chair .dtbl');
+      return [t(document.querySelector('.chairspreadrow')).slice(1),t(d.rows[d.rows.length-1]).slice(1),d.querySelectorAll('th.trainee').length,d.rows[1].querySelectorAll('.hi,.lo').length]})()"""
+    pick = "document.querySelectorAll('.chairtoggles .choicetoggle')[$row].querySelectorAll('button')[$option].click()"
+    x = await chair.ev(rows)
+    await w.check("trainees are shown but not counted", x == [["45,0", "2", "10"], ["40", "50", "10", "10"], 1, 2], x)
+    await chair.ev(pick, row=2, option=0)
+    x = await chair.ev(rows)
+    await w.check("the spread can count them, the average doesn't", x == [["45,0", "2", "40"], ["40", "50", "10", "40"], 1, 2], x)
+    await chair.ev(pick, row=2, option=1)
+    await chair.ev(pick, row=1, option=1)
+    x = await chair.ev(rows)
+    await w.check("trainees can be hidden", x == [["45,0", "2", "10"], ["40", "50", "10"], 0, 2], x)
+    x = await chair.ev("[].every.call(document.querySelectorAll('.chairtoggles button'),function(b){return b.scrollWidth<=b.clientWidth}) && document.documentElement.scrollWidth<=360")
+    await w.check("the switches fit a narrow phone", x)
+    x = [await chair.ev(mobile)]
+    await chair.ev("confirmHiddenToggle($id,'Wing',false);" + CONFIRM, id=trainee_id)
+    x.append(await chair.ev(mobile))
+    await chair.ev("addOfflineJudge('Off');offlineJudges[Object.keys(offlineJudges)[0]].hidden=true;render()")
+    x.append(await chair.ev(mobile))
+    await w.check("so does mobile, also for an offline trainee", x == [3, 1, 3], x)
 
 
 @topic

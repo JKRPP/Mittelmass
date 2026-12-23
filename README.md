@@ -79,7 +79,8 @@ on desktop: as text to copy or mail, or as a PDF via the fold-out below it.
 - **Chair**: A view for the chair to see the averaged result of the debate.
 Speeches and team point categories are shown ordered by highest to lowest
 spread, or in speaking order via the **Sortieren nach** toggle. Tapping an individual speech or category shows its breakdown by
-judge and category. Also includes controls to make judges trainees or
+judge and category, with trainees greyed out. The **Trainees** toggle hides them, the **Spread** toggle
+counts them in the spreads; both only appear while the room has trainees. Also includes controls to make judges trainees or
 show / hide the spreads view. Submission to Opentab has its
 own tab in this view.
 
@@ -126,7 +127,8 @@ debate, does not affect scoring
 in three sub-tabs. **Einzelergebnisse** shows each judge's result and the panel's: team totals,
 winner, margin and best speech. **Wertung** lists every speech and team point category with each
 judge's points, average, spread and the categories judges disagree on most, sortable by team,
-spread or speaking order; a row opens to show every single score. **Ballot** is the complete
+spread or speaking order; a row opens to show every single score. Trainees' columns are greyed out
+and can be hidden with **Trainees anzeigen**, offered while the room has trainees. **Ballot** is the complete
 ballot as to be submitted to the tournament organizers. All three update live. Chairs can unlock
 the dashboard, read-only, for all other judges with the **Für Wings / Trainees** switch in its
 top right corner.

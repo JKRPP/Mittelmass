@@ -28,6 +28,8 @@ store_icon.png
 *.apk
 *.apk.idsig
 *.aab
+*.sqlite3-shm
+*.sqlite3-wal
 
 # Handdrawn SVG references, excluded to keep the repo small
 

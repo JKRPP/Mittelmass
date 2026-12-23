@@ -2591,6 +2591,7 @@ function resetRoomState() {
   openSpread = {};
   pickedRow = {};
   dashboardSelected = { kind: "speaker", s: 0 };
+  dashShowTrainees = true;
   dashIncludeTrainees = false;
   lastFocusByView = {};
   promotingOffline = false;
@@ -2929,45 +2930,51 @@ function el(tag, cls, txt) {
   if (txt !== undefined) e.textContent = txt;
   return e;
 }
+// Rows come from chairSpreadsSection(): shown are the judges with a column, judges the ones counted in the spread
 function spreadDetailTable(total, catCells) {
-  var names = total.judges.map(function (j) {
-    return j.name;
-  });
-  catCells.forEach(function (x) {
-    x.judges.forEach(function (j) {
-      if (names.indexOf(j.name) === -1) names.push(j.name);
+  var columns = [],
+    seen = {};
+  [total].concat(catCells).forEach(function (x) {
+    x.shown.forEach(function (j) {
+      if (seen[j.id]) return;
+      seen[j.id] = true;
+      columns.push(j);
     });
   });
   var tbl = el("table", "dtbl");
   var head = el("tr");
   head.appendChild(el("th", "l", ""));
-  names.forEach(function (n) {
-    head.appendChild(el("th", null, n));
+  columns.forEach(function (j) {
+    head.appendChild(el("th", isTraineeId(j.id) ? "trainee" : null, j.name));
   });
   head.appendChild(el("th", null, "±"));
   tbl.appendChild(head);
   function addRow(label, x, cls) {
-    var byName = {},
-      vals = [];
-    x.judges.forEach(function (j) {
-      byName[j.name] = j.v;
-      vals.push(j.v);
+    var byId = {},
+      counted = {};
+    x.shown.forEach(function (j) {
+      byId[j.id] = j.v;
+    });
+    var vals = x.judges.map(function (j) {
+      counted[j.id] = true;
+      return j.v;
     });
     var hi = Math.max.apply(null, vals),
       lo = Math.min.apply(null, vals);
     var tr = el("tr", cls);
     tr.appendChild(el("td", "l", label));
-    names.forEach(function (n) {
-      var v = byName[n];
+    columns.forEach(function (j) {
+      var v = byId[j.id];
       var mark =
-        v === undefined || !x.spread
+        !counted[j.id] || !x.spread
           ? null
           : v === hi
             ? "hi"
             : v === lo
               ? "lo"
               : null;
-      tr.appendChild(el("td", mark, v === undefined ? "–" : String(v)));
+      var cls = [mark, isTraineeId(j.id) && "trainee"].filter(Boolean).join(" ");
+      tr.appendChild(el("td", cls, v === undefined ? "–" : String(v)));
     });
     tr.appendChild(el("td", "mt", String(x.spread)));
     tbl.appendChild(tr);
@@ -3710,7 +3717,7 @@ function computeChairSummary(includeHidden) {
       var v = (remote[id] || {})[kk(target, criterion)];
       if (v !== undefined) {
         vals.push(v);
-        judges.push({ name: peers[id].name, v: v });
+        judges.push({ id: id, name: peers[id].name, v: v });
       }
     });
     if (!vals.length) return;
@@ -3756,7 +3763,7 @@ function computeChairSummary(includeHidden) {
       });
       if (!complete) return;
       vals.push(sum);
-      judges.push({ name: peers[id].name, v: sum });
+      judges.push({ id: id, name: peers[id].name, v: sum });
     });
     if (!vals.length) return null;
     return {
@@ -3799,7 +3806,7 @@ function computeChairSummary(includeHidden) {
     ids.forEach(function (id) {
       if (!includedFor(id, "s" + s)) return;
       var v = personPunkteFor(id, s);
-      if (v !== null) judges.push({ name: nameOf(id), v: v });
+      if (v !== null) judges.push({ id: id, name: nameOf(id), v: v });
     });
     return judges;
   });
@@ -4178,6 +4185,35 @@ function chairSpreadSortToggle() {
     },
   );
 }
+// Mobile counterparts of the Wertung table's trainee checkboxes, sharing their state
+function chairTraineeToggle() {
+  return choiceToggle(
+    i18n("chair.trainees"),
+    [
+      { label: i18n("chair.traineesShow"), value: true },
+      { label: i18n("chair.traineesHide"), value: false },
+    ],
+    dashShowTrainees,
+    function (v) {
+      dashShowTrainees = v;
+      renderChair();
+    },
+  );
+}
+function chairSpreadTraineeToggle() {
+  return choiceToggle(
+    i18n("common.spread"),
+    [
+      { label: i18n("chair.withTrainees"), value: true },
+      { label: i18n("chair.withoutTrainees"), value: false },
+    ],
+    dashIncludeTrainees,
+    function (v) {
+      dashIncludeTrainees = v;
+      renderChair();
+    },
+  );
+}
 // Mobile spread grid (Rede/Team | Ø | n | ±), sorted by chairSpreadSort(); a tap opens the criteria breakdown as a row below
 function chairSpreadTable(rows, headLabel, teamOfRow, detailCells) {
   var table = el("table", "schnelltable schnellgrid chairspreads");
@@ -4199,8 +4235,10 @@ function chairSpreadTable(rows, headLabel, teamOfRow, detailCells) {
     lbl.appendChild(el("span", "dashcaret", open ? "▾" : "▸"));
     lbl.appendChild(document.createTextNode(shortLabel(c.label)));
     tr.appendChild(lbl);
-    tr.appendChild(el("td", null, c.avg.toFixed(1).replace(".", ",")));
-    tr.appendChild(el("td", "mt", String(c.n)));
+    // Trainees never count here, even when the spread includes them
+    var avg = c.wings ? c.wings.avg.toFixed(1).replace(".", ",") : "-";
+    tr.appendChild(el("td", null, avg));
+    tr.appendChild(el("td", "mt", String(c.wings ? c.wings.n : 0)));
     tr.appendChild(el("td", "tot schnellsum schnellgstart", String(c.spread)));
     tr.addEventListener("click", function () {
       openSpread[c.key] = !openSpread[c.key];
@@ -4233,16 +4271,38 @@ function chairSpreadsSection(summary) {
     rel.addEventListener("click", toggleSpreadOpen);
     wrap.appendChild(rel);
   }
-  wrap.appendChild(chairSpreadSortToggle());
-  // A spread needs two judges to mean anything here, while the Wertung table also shows single scores
-  function compared(rows) {
-    return rows.filter(function (c) {
-      return c.n >= 2;
-    });
+  var toggles = el("div", "chairtoggles");
+  toggles.appendChild(chairSpreadSortToggle());
+  if (hasTrainees()) {
+    toggles.appendChild(chairTraineeToggle());
+    toggles.appendChild(chairSpreadTraineeToggle());
   }
-  var cells = compared(summary.cells);
-  var totals = compared(summary.totals);
-  var groupCells = compared(summary.groupCells);
+  wrap.appendChild(toggles);
+  var everyone = computeChairSummary(true);
+  var spreadSummary = dashIncludeTrainees ? everyone : summary;
+  // A spread needs two judges to mean anything here, while the Wertung table also shows single scores;
+  // each row gets its judges to show and, for Ø and n, its counterpart without trainees
+  function compared(list) {
+    function rowOf(source, key) {
+      return source[list].filter(function (x) {
+        return x.key === key;
+      })[0];
+    }
+    return spreadSummary[list]
+      .filter(function (c) {
+        return c.n >= 2;
+      })
+      .map(function (c) {
+        c.wings = rowOf(summary, c.key);
+        c.shown = rowOf(everyone, c.key).judges.filter(function (j) {
+          return dashShowTrainees || !isTraineeId(j.id);
+        });
+        return c;
+      });
+  }
+  var cells = compared("cells");
+  var totals = compared("totals");
+  var groupCells = compared("groupCells");
   wrap.appendChild(el("h2", "chairsubhead", i18n("chair.spreadsSpeeches")));
   if (!totals.length) {
     wrap.appendChild(el("p", "note", i18n("chair.noSpeechSpreads")));
@@ -4989,20 +5049,48 @@ document.addEventListener("keydown", function (e) {
   if (first) first.focus();
 });
 
-// Local display toggle for including trainees in the Wertung spreads, never persisted
+// Local display toggles of the Wertung table and the mobile spreads, never persisted: trainee columns, and trainees counting in its spreads
+var dashShowTrainees = true;
 var dashIncludeTrainees = false;
-function dashTraineeToggle() {
+function dashTraineeToggle(label, checked, onChange) {
   var lbl = el("label", "dashtraineetoggle");
   var cb = el("input");
   cb.type = "checkbox";
-  cb.checked = dashIncludeTrainees;
+  cb.checked = checked;
   cb.addEventListener("change", function () {
-    dashIncludeTrainees = cb.checked;
+    onChange(cb.checked);
     renderDashboard();
   });
   lbl.appendChild(cb);
-  lbl.appendChild(document.createTextNode(" " + i18n("dash.includeTrainees")));
+  lbl.appendChild(document.createTextNode(" " + label));
   return lbl;
+}
+function isTraineeId(id) {
+  return isOfflineId(id)
+    ? offlineJudges[offlineRealId(id)].hidden
+    : peers[id].hidden;
+}
+// The trainee toggles are only offered while the room has a trainee, online or offline
+function hasTrainees() {
+  return (
+    Object.keys(peers).some(function (id) {
+      return peers[id].hidden;
+    }) ||
+    Object.keys(offlineJudges).some(function (id) {
+      return offlineJudges[id].hidden;
+    })
+  );
+}
+// Judge columns of the Wertung table and its breakdowns; offline judges only have totals, so they come last
+function dashJudgeColumns() {
+  var offlineIds = Object.keys(offlineJudges).map(function (id) {
+    return OFFLINE_ID_PREFIX + id;
+  });
+  return chairFirstIds(Object.keys(peers))
+    .concat(offlineIds)
+    .filter(function (id) {
+      return dashShowTrainees || !isTraineeId(id);
+    });
 }
 
 // Whether two dashboard selections point at the same row
@@ -5111,7 +5199,7 @@ function dashWertungSort() {
   var v = LS.get("opd.dashWertungSort", "team");
   return v === "spread" || v === "order" ? v : "team";
 }
-// Controls standing on the Wertung table: the row orders as small folder tabs, the trainee toggle on the right
+// Controls standing on the Wertung table: the row orders as small folder tabs, the trainee toggles on the right
 function dashWertungControls() {
   var bar = el("div", "dashwcontrols");
   var group = el("div", "dashwtabs");
@@ -5133,20 +5221,42 @@ function dashWertungControls() {
     group.appendChild(b);
   });
   bar.appendChild(group);
-  bar.appendChild(dashTraineeToggle());
+  if (!hasTrainees()) return bar;
+  var toggles = el("div", "dashwtoggles");
+  toggles.appendChild(
+    dashTraineeToggle(
+      i18n("dash.showTrainees"),
+      dashShowTrainees,
+      function (on) {
+        dashShowTrainees = on;
+      },
+    ),
+  );
+  toggles.appendChild(
+    dashTraineeToggle(
+      i18n("dash.includeTrainees"),
+      dashIncludeTrainees,
+      function (on) {
+        dashIncludeTrainees = on;
+      },
+    ),
+  );
+  bar.appendChild(toggles);
   return bar;
 }
 
 // Wertung tab: one row per speech and team group with each judge's total, Ø, spread and flagged categories;
 // clicking a row toggles its Wertungsvergleich below it
 function dashWertungTable(summary, spreadSummary) {
-  var chairFirst = chairFirstIds(summary.ids);
+  var chairFirst = dashJudgeColumns();
   var ncols = chairFirst.length + 4;
   var table = el("table", "ballottable schnelltable schnellgrid dashwtable");
   var head = el("tr");
   head.appendChild(el("th", "l", i18n("dash.speechOrCategory")));
   chairFirst.forEach(function (id) {
-    head.appendChild(el("th", null, summary.nameOf(id)));
+    head.appendChild(
+      el("th", isTraineeId(id) ? "trainee" : null, summary.nameOf(id)),
+    );
   });
   head.appendChild(el("th", "schnellsum schnellgstart", i18n("common.avg")));
   head.appendChild(el("th", "schnellsum", i18n("common.spread")));
@@ -5159,6 +5269,12 @@ function dashWertungTable(summary, spreadSummary) {
     td.setAttribute("colspan", String(ncols));
     tr.appendChild(td);
     return tr;
+  }
+  // Trainees and judges excluded from this target are greyed out
+  function judgeCls(id, target) {
+    return isTraineeId(id) || !summary.includedFor(id, target)
+      ? "trainee"
+      : null;
   }
   // spec: {target, cls, label, cellFor(id) -> {text, cls}, avg, spread, hotKeys, detail() -> node}
   function addRow(spec) {
@@ -5200,7 +5316,7 @@ function dashWertungTable(summary, spreadSummary) {
         var v = personPunkteFor(id, s);
         return {
           text: v === null ? "-" : String(v),
-          cls: summary.includedFor(id, "s" + s) ? null : "trainee",
+          cls: judgeCls(id, "s" + s),
         };
       },
       avg: avg === null ? "-" : avg.toFixed(1),
@@ -5231,7 +5347,11 @@ function dashWertungTable(summary, spreadSummary) {
           : i18n("dash.groupOfTeam", { group: g.label, team: TEAMS[t] }),
       cellFor: function (id) {
         // Offline judges only have a team total
-        if (isOfflineId(id)) return { text: i18n("common.notAvailable") };
+        if (isOfflineId(id))
+          return {
+            text: i18n("common.notAvailable"),
+            cls: judgeCls(id, "t" + t),
+          };
         var sum = 0,
           complete = true;
         cats.forEach(function (c) {
@@ -5241,7 +5361,7 @@ function dashWertungTable(summary, spreadSummary) {
         });
         return {
           text: complete ? String(sum) : "-",
-          cls: summary.includedFor(id, "t" + t) ? null : "trainee",
+          cls: judgeCls(id, "t" + t),
         };
       },
       avg: gc ? gc.avg.toFixed(1) : "-",
@@ -5312,22 +5432,13 @@ function dashSpreadCell(spread) {
 // Wertungsvergleich: one row per criterion or category with every adjudicator's value, Ø and spread; trainees greyed out;
 // spec: {target, rowHead, rows:[{label, key}], totalLabel, totalFor(id) -> number|null, totalSpread, extraRow(ncols) -> tr?}
 function dashComparisonTable(summary, spec) {
-  // Offline judges only have totals, so their columns come after the chair-first real judges
-  var offlineIds = Object.keys(offlineJudges).map(function (id) {
-    return OFFLINE_ID_PREFIX + id;
-  });
-  var chairFirst = chairFirstIds(Object.keys(peers)).concat(offlineIds);
-  function isHiddenId(id) {
-    return isOfflineId(id)
-      ? offlineJudges[offlineRealId(id)].hidden
-      : peers[id].hidden;
-  }
+  var chairFirst = dashJudgeColumns();
   var table = el("table", "ballottable schnelltable schnellgrid");
   var head = el("tr");
   head.appendChild(el("th", "l", spec.rowHead));
   chairFirst.forEach(function (id) {
     head.appendChild(
-      el("th", isHiddenId(id) ? "trainee" : null, summary.nameOf(id)),
+      el("th", isTraineeId(id) ? "trainee" : null, summary.nameOf(id)),
     );
   });
   head.appendChild(el("th", "schnellsum schnellgstart", i18n("common.avg")));
@@ -5335,7 +5446,7 @@ function dashComparisonTable(summary, spec) {
   table.appendChild(head);
 
   function counts(id) {
-    return !isHiddenId(id) && summary.includedFor(id, spec.target);
+    return !isTraineeId(id) && summary.includedFor(id, spec.target);
   }
 
   spec.rows.forEach(function (r) {
@@ -5353,7 +5464,7 @@ function dashComparisonTable(summary, spec) {
       tr.appendChild(
         el(
           "td",
-          isHiddenId(id) ? "trainee" : null,
+          isTraineeId(id) ? "trainee" : null,
           v === undefined
             ? isOfflineId(id)
               ? i18n("common.notAvailable")
@@ -5383,7 +5494,7 @@ function dashComparisonTable(summary, spec) {
     totTr.appendChild(
       el(
         "td",
-        "tot" + (isHiddenId(id) ? " trainee" : ""),
+        "tot" + (isTraineeId(id) ? " trainee" : ""),
         v === null
           ? isOfflineId(id)
             ? i18n("common.notAvailable")

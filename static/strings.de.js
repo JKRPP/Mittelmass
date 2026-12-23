@@ -325,7 +325,7 @@ var STRINGS_DE = {
   // Offline judges
   "offline.title": "Offline-Jurierende",
   "offline.judge": "Offline-Jurierende:r",
-  "offline.judgeShort": "Offline-Jurierende:r",
+  "offline.judgeShort": "Offline",
   "offline.numbered": "Offline {n}",
   "offline.add": "+ Offline-Jurierende:r",
   "offline.addLong": "+ Offline-Jurierende:n hinzufügen",
@@ -359,6 +359,11 @@ var STRINGS_DE = {
   "chair.tabOpenTab": "OpenTab",
   "chair.sortBy": "Sortieren nach",
   "chair.sortOrder": "Reihenfolge",
+  "chair.trainees": "Trainees",
+  "chair.traineesShow": "Anzeigen",
+  "chair.traineesHide": "Verbergen",
+  "chair.withTrainees": "Mit Trainees",
+  "chair.withoutTrainees": "Ohne Trainees",
   "chair.dashboardShared": "Dashboard für Wings freigegeben",
   "chair.dashboardLocked": "Dashboard für Wings gesperrt",
   "chair.spreadsSpeeches": "Abweichungen - Reden",
@@ -369,6 +374,7 @@ var STRINGS_DE = {
     "Noch keine Teamkategorie von zwei Jurierenden vollständig bewertet.",
   "dash.provisional":
     "Vorläufig - noch nicht alle Punkte dieses Teams eingetragen",
+  "dash.showTrainees": "Trainees anzeigen",
   "dash.includeTrainees": "Spread inkl. Trainees",
   "dash.share": "Für Wings / Trainees",
   "dash.locked": "Gesperrt",
