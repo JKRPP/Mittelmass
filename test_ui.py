@@ -1169,28 +1169,43 @@ async def lobby(w):
     )
     await w.check("a room missing from the old list shows what is known", x == ["NNNE", "NNNNE", "Wing", "2", "-", "-"], x)
 
-    choose = "document.getElementById('lobbyDelete').click();"
-    options = "document.querySelectorAll('#deleteRoomsModal > .modalbox > .btn')"
+    choose = "document.getElementById('lobbyRooms').click();"
+    modal = "document.getElementById('roomsModal')"
+    buttons = modal + ".querySelectorAll('.modalactions .btn')"
+    old, everything = modal + ".querySelector('.juryab')", modal + ".querySelector('th input')"
+    picked = "[].filter.call(document.querySelectorAll('.pickrow'),function(r){return r.querySelector('input').checked}).map(function(r){return r.querySelector('.recentcode').textContent})"
     confirm_text = "document.getElementById('confirmModal').textContent"
     await p.ev(choose)
-    x = [await p.ev(options + ".length"), await p.ev("!document.getElementById('confirmModal')"), len(await p.ev(listed))]
-    await w.check("the delete link only opens a choice", x == [2, True, 13], x)
-    await p.ev(options + "[0].click()")
+    x = [await p.ev("document.querySelectorAll('.pickrow').length"), await p.ev(picked), await p.ev(f"[{buttons}[0].disabled,{buttons}[1].disabled]")]
+    await w.check("the popup lists every room with none selected", x == [13, [], [True, True]], x)
+    await p.ev("document.querySelectorAll('.pickrow')[1].cells[2].click();document.querySelectorAll('.pickrow input')[2].click()")
+    x = [await p.ev(picked), await p.ev(f"[{buttons}[0].disabled,{buttons}[1].disabled,{everything}.indeterminate]")]
+    await w.check("a click on row or checkbox selects a room", x == [CODES[:2], [False, False, True]], x)
+    await p.ev(everything + ".click()")
+    x = [len(await p.ev(picked))]
+    await p.ev(everything + ".click()")
+    x.append(len(await p.ev(picked)))
+    await w.check("the header checkbox selects all or none", x == [13, 0], x)
+    await p.ev(f"{old}.click();{buttons}[1].click()")
     x = await p.ev(confirm_text)
     await w.check("deleting old rooms says how many", ": 5." in x, x)
-    await p.ev("closeModal('confirmModal')")
-    await w.check("cancelling deletes nothing", len(await p.ev(listed)) == 13)
-    await p.ev(choose + options + "[0].click();" + CONFIRM)
+    await p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))")
+    x = [await p.ev("!document.getElementById('confirmModal')"), len(await p.ev(picked)), len(await p.ev(listed))]
+    await w.check("Escape only cancels the confirmation and keeps the selection", x == [True, 5, 13], x)
+    await p.ev(f"{buttons}[1].click();" + CONFIRM)
     x = await p.ev(listed)
     good = x[:6] == [code] + CODES[:5] and sorted(x[6:]) == sorted([CODES[8], "BIL0"])
     await w.check("old rooms are gone, recent and unsent ones stay", good, x)
     x = await p.ev("Object.keys(localStorage).filter(function(k){return k.indexOf($a)>0||k.indexOf('NNND')>0})", a=CODES[5])
     await w.check("with all their data", x == [], x)
-    x = await p.ev(choose + options + ".length")
-    await w.check("the option disappears when nothing is old", x == 1, x)
-    await p.ev(options + "[0].click()")
+    x = await p.ev(f"{choose}!{old}")
+    await w.check("the shortcut disappears when nothing is old", x is True, x)
+    await p.ev(f"document.querySelectorAll('.pickrow input')[1].click();{buttons}[1].click();" + CONFIRM)
+    x = await p.ev(listed)
+    await w.check("a single selected room is deleted", len(x) == 7 and CODES[0] not in x, x)
+    await p.ev(f"{choose}{everything}.click();{buttons}[1].click()")
     x = await p.ev(confirm_text)
-    await w.check("deleting all names rooms with unsent entries", ": 8." in x and ": 2." in x, x)
+    await w.check("deleting all names rooms with unsent entries", ": 7." in x and ": 2." in x, x)
     await p.ev(CONFIRM)
     x = await p.ev(
         "[Object.keys(localStorage).filter(function(k){return /\\.[A-Z0-9]{4}$/.test(k)}),LS.get('opd.opentab.tokens'),!!LS.get('opd.client_id'),document.getElementById('ltRecent').classList.contains('hide')]"
@@ -1223,15 +1238,17 @@ async def backup(w):
     await p.wait(SYNCED + " && LS.get('opd.notes.'+ME.code) && LS.get('opd.names.'+ME.code)")
     client = await p.ev("CLIENT_ID")
     await p.open("/", LOBBY)
-    modal = "document.getElementById('lobbyBackup').click();"
-    options = "document.querySelectorAll('#backupModal > .modalbox > .btn')"
+    modal = "document.getElementById('lobbyRooms').click();"
+    buttons = "document.querySelectorAll('#roomsModal .modalactions .btn')"
+    # A second room that is left out of the backup
+    await p.ev("LS.set('opd.session.AAAA',{code:'AAAA',token:'t',judge_id:'j',name:'N'})")
     await p.ev("window.__files=[];URL.createObjectURL=function(b){__files.push(b);return 'blob:x'};HTMLAnchorElement.prototype.click=function(){__files.push(this.download)};0")
-    await p.ev(modal + options + "[0].click()")
+    await p.ev(modal + "document.querySelector('.pickrow input').click();" + buttons + "[0].click()")
     name = await p.ev("__files[1]")
     text = await p.ev("__files[0].text()")
     saved = json.loads(text)
     good = re.fullmatch(r"mittelmass-raeume-\d{4}-\d\d-\d\d\.json", name) and [r["code"] for r in saved["rooms"]] == [code]
-    await w.check("the backup is downloaded with every room", good, name)
+    await w.check("the backup is downloaded with only the selected room", good, name)
 
     # Changes after the backup, then everything on the device is lost
     await p.open("/r/" + code, ROOM)
@@ -1241,13 +1258,13 @@ async def backup(w):
     await p.ev("localStorage.clear()")
     await p.open("/", LOBBY)
     await p.ev("document.getElementById('ltRecent').click()")
-    x = await p.ev("[document.getElementById('lobbyRecentList').textContent===i18n('lobby.recentEmpty'),document.getElementById('lobbyBackup').offsetWidth>0,document.getElementById('lobbyDelete').offsetWidth>0]")
-    await w.check("without rooms the tab still offers the backup", x == [True, True, False], x)
-    x = await p.ev(modal + options + ".length")
-    await w.check("but only to restore one", x == 1, x)
+    x = await p.ev("[document.getElementById('lobbyRecentList').textContent===i18n('lobby.recentEmpty'),document.getElementById('lobbyRooms').offsetWidth>0]")
+    await w.check("without rooms the tab still offers the backup", x == [True, True], x)
+    x = await p.ev(modal + "[" + buttons + ".length,document.querySelectorAll('.pickrow').length]")
+    await w.check("but only to restore one", x == [2, 0], x)
     restore = (
-        "(function(){var d=new DataTransfer();d.items.add(new File([$text],'b.json'));document.getElementById('backupModal')||openBackupModal();"
-        "var i=document.querySelector('#backupModal input');i.files=d.files;i.dispatchEvent(new Event('change'))})()"
+        "(function(){var d=new DataTransfer();d.items.add(new File([$text],'b.json'));document.getElementById('roomsModal')||openRoomsModal();"
+        "var i=document.querySelector('#roomsModal input[type=file]');i.files=d.files;i.dispatchEvent(new Event('change'))})()"
     )
     done = INFO + ".indexOf(i18n('lobby.restore'))===0"
     store = "JSON.stringify(Object.keys(localStorage).sort().map(function(k){return [k,localStorage.getItem(k)]}))"
@@ -1346,6 +1363,9 @@ async def lobby_layout(w):
     await w.check("the list fits a phone", await p.ev(fits))
     x = await p.ev("(function(){var l=document.getElementById('lobbyRecentList');l.querySelector('.recentrow').cells[1].textContent='Maximiliane Musterfrau-Beispielhausen';return [l.scrollWidth,l.clientWidth]})()")
     await w.check("without scrolling sideways", x[0] <= x[1], x)
+    x = await p.ev("(function(){openRoomsModal();var l=document.querySelector('.roompick'),b=document.querySelector('#roomsModal .modalbox');return [l.scrollWidth-l.clientWidth,b.scrollWidth-b.clientWidth,b.scrollHeight-b.clientHeight]})()")
+    await w.check("the room selection fits a phone, only its table scrolls", x == [0, 0, 0], x)
+    await p.ev("closeModal('roomsModal')")
     await p.size(1400, 900)
     x = await p.ev(measure)
     await w.check("and is level again on a wide screen", level(x), x)

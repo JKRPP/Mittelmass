@@ -148,26 +148,25 @@ var STRINGS_DE = {
   "lobby.recentCreated": "Erstellt",
   "lobby.recentEmpty":
     "Auf diesem Gerät sind keine früheren Räume gespeichert.",
-  "lobby.backup": "Räume sichern / wiederherstellen",
+  "lobby.manageRooms": "Räume exportieren / importieren / löschen",
+  "lobby.selected": "Ausgewählt: {n} von {total}",
+  "lobby.selectAll": "Alle Räume auswählen",
+  "lobby.selectOld": "Seit {n} Tagen nicht geöffnete auswählen",
   "lobby.backupNote":
-    "Die Sicherung enthält alle Räume auf diesem Gerät mit Punkten, Notizen und Namen. Gib diese Datei nicht weiter.",
-  "lobby.backupSave": "Sicherung herunterladen",
+    "Der Export enthält die ausgewählten Räume mit Punkten, Notizen und Namen. Gib diese Datei nicht weiter.",
+  "lobby.backupSave": "Auswahl exportieren",
   "lobby.backupFile": "mittelmass-raeume-{date}.json",
-  "lobby.restore": "Sicherung wiederherstellen",
-  "lobby.restoreInvalid": "Diese Datei ist keine gültige Mittelmaß-Sicherung.",
-  "lobby.restoreDone": "Wiederhergestellte Räume: {n}.",
+  "lobby.restore": "Räume importieren",
+  "lobby.restoreInvalid": "Diese Datei ist kein gültiger Mittelmaß-Export.",
+  "lobby.restoreDone": "Importierte Räume: {n}.",
   "lobby.restoreKept":
     "Schon auf diesem Gerät und deshalb nicht verändert: {n}.",
   "lobby.restoreFailed":
-    "Nicht wiederhergestellt, weil der Eintrag beschädigt oder der Speicher voll ist: {n}.",
-  "lobby.deleteRooms": "Räume löschen",
-  "lobby.deleteOld": "Alte Räume löschen",
-  "lobby.deleteOldTitle":
-    "Räume löschen, die hier seit {n} Tagen nicht geöffnet wurden?",
-  "lobby.deleteAll": "Alle Räume löschen",
-  "lobby.deleteAllTitle": "Alle Räume von diesem Gerät löschen?",
+    "Nicht importiert, weil der Eintrag beschädigt oder der Speicher voll ist: {n}.",
+  "lobby.deleteSelected": "Auswahl löschen",
+  "lobby.deleteTitle": "Ausgewählte Räume von diesem Gerät löschen?",
   "lobby.deleteText":
-    "Anzahl der Räume: {n}. Deine Notizen und die Namen der Redenden sind nur auf diesem Gerät gespeichert und können ohne Sicherung nicht wiederhergestellt werden. Auf dem Server werden die Räume dadurch nicht gelöscht.",
+    "Anzahl der Räume: {n}. Deine Notizen und die Namen der Redenden sind nur auf diesem Gerät gespeichert und können ohne vorherigen Export nicht wiederhergestellt werden. Auf dem Server werden die Räume dadurch nicht gelöscht.",
   "lobby.deleteUnsent":
     "Räume mit Eingaben, die noch nicht auf dem Server sind: {n}. Auch diese Eingaben gehen verloren.",
   "lobby.deleteConfirm": "Löschen",
@@ -537,8 +536,7 @@ var STRINGS_DE = {
   "opentab.missingTitle": "Wertungen fehlen",
   "opentab.missingText":
     "Diese Wertungen sind unvollständig oder zählen nicht und werden nicht übermittelt: {missing}. Trotzdem absenden?",
-  "opentab.openSpeakers":
-    "Für diese Reden ist niemand ausgewählt: {speeches}.",
+  "opentab.openSpeakers": "Für diese Reden ist niemand ausgewählt: {speeches}.",
   "opentab.sending": "Sende Ballot…",
   "opentab.sentStatus": "Ballot übermittelt ({id}).",
   "opentab.sentTitle": "Ballot übermittelt",

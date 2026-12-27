@@ -875,8 +875,24 @@ body {
   gap: 12px;
   margin-top: 10px;
 }
-.lobbydelete {
+.lobbyrecentfoot .note {
+  margin: 0;
+}
+.lobbyrecentfoot .note + .juryab {
   margin-left: auto;
+}
+/* Room selection popup: only the table scrolls, so the buttons stay in view */
+.roomsbox {
+  display: flex;
+  flex-direction: column;
+}
+.roomsbox > * {
+  flex: none;
+}
+.roomsbox > .roompick {
+  flex: 0 1 auto;
+  min-height: 120px;
+  overflow: auto;
 }
 /* Stays visible while the rooms scroll */
 .recenttable th {
@@ -912,10 +928,12 @@ body {
   font-weight: 600;
   letter-spacing: 0.08em;
 }
-.recentrow {
+.recentrow,
+.pickrow {
   cursor: pointer;
 }
-.recentrow:hover > td {
+.recentrow:hover > td,
+.pickrow:hover > td {
   background: color-mix(in srgb, var(--ink) 8%, var(--card));
 }
 .recentrow:focus-visible {
@@ -3733,6 +3751,10 @@ select {
   flex: 1;
   /* Lets flex: 1 siblings share the width equally despite different label lengths */
   min-width: 0;
+}
+.modalactions .btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .modalinput {
   width: 100%;

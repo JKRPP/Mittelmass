@@ -1720,7 +1720,9 @@ function openModal(id, build, onDismiss) {
   backdrop.appendChild(box);
   document.body.appendChild(backdrop);
   var esc = function (e) {
-    if (e.key === "Escape") dismiss();
+    // With a confirmation on top of another modal, only the top one closes
+    var open = document.querySelectorAll(".modalbackdrop");
+    if (e.key === "Escape" && open[open.length - 1] === backdrop) dismiss();
   };
   modalEscHandlers[id] = esc;
   document.addEventListener("keydown", esc);
@@ -9075,17 +9077,18 @@ function isOldRoom(r) {
     !hasUnsentData(r.code)
   );
 }
-function confirmDeleteRooms(title, rooms) {
+function confirmDeleteRooms(rooms) {
   var unsent = rooms.filter(function (r) {
     return hasUnsentData(r.code);
   }).length;
   openConfirmModal({
-    title: title,
+    title: i18n("lobby.deleteTitle"),
     text:
       i18n("lobby.deleteText", { n: rooms.length }) +
       (unsent ? " " + i18n("lobby.deleteUnsent", { n: unsent }) : ""),
     confirmLabel: i18n("lobby.deleteConfirm"),
     onConfirm: function () {
+      closeModal("roomsModal");
       rooms.forEach(function (r) {
         deleteStoredRoom(r.code);
       });
@@ -9094,44 +9097,16 @@ function confirmDeleteRooms(title, rooms) {
     },
   });
 }
-// Choice between old and all rooms, behind a small link so nothing is deleted by accident; each still asks for confirmation
-function openDeleteRoomsModal() {
-  var rooms = storedRooms();
-  var old = rooms.filter(isOldRoom);
-  openModal("deleteRoomsModal", function (box) {
-    function choice(label, title, chosen) {
-      var b = el("button", "btn ghost", label);
-      b.type = "button";
-      b.addEventListener("click", function () {
-        closeModal("deleteRoomsModal");
-        confirmDeleteRooms(title, chosen);
-      });
-      box.appendChild(b);
-    }
-    box.appendChild(el("h2", null, i18n("lobby.deleteRooms")));
-    if (old.length)
-      choice(
-        i18n("lobby.deleteOld"),
-        i18n("lobby.deleteOldTitle", { n: ROOM_OLD_DAYS }),
-        old,
-      );
-    choice(i18n("lobby.deleteAll"), i18n("lobby.deleteAllTitle"), rooms);
-    box.appendChild(modalCloseRow("deleteRoomsModal", i18n("common.cancel")));
-  });
-}
-document
-  .getElementById("lobbyDelete")
-  .addEventListener("click", openDeleteRoomsModal);
 // Backup file: {app, version, created, client_id, seq, rooms: [{code, recent, data: {<kind>: value}}]}
 var BACKUP_VERSION = 1;
-function buildBackup() {
+function buildBackup(rooms) {
   return {
     app: "mittelmass",
     version: BACKUP_VERSION,
     created: Date.now(),
     client_id: CLIENT_ID,
     seq: LS.get("opd.seq", 0) || 0,
-    rooms: storedRooms().map(function (r) {
+    rooms: rooms.map(function (r) {
       var data = {};
       ROOM_LS_KINDS.forEach(function (kind) {
         var v = LS.get("opd." + kind + "." + r.code, null);
@@ -9141,9 +9116,9 @@ function buildBackup() {
     }),
   };
 }
-function downloadBackup() {
+function downloadBackup(rooms) {
   var url = URL.createObjectURL(
-    new Blob([JSON.stringify(buildBackup())], { type: "application/json" }),
+    new Blob([JSON.stringify(buildBackup(rooms))], { type: "application/json" }),
   );
   var a = el("a");
   a.href = url;
@@ -9281,54 +9256,127 @@ function restoreBackupFile(file) {
   };
   reader.readAsText(file);
 }
-function openBackupModal() {
-  openModal("backupModal", function (box) {
-    box.appendChild(el("h2", null, i18n("lobby.backup")));
-    box.appendChild(el("p", "note", i18n("lobby.backupNote")));
-    if (storedRooms().length) {
-      var save = el("button", "btn ghost", i18n("lobby.backupSave"));
-      save.type = "button";
-      save.addEventListener("click", function () {
-        closeModal("backupModal");
-        downloadBackup();
-      });
-      box.appendChild(save);
-    }
+// Table of the stored rooms with a checkbox each, to back up or delete the selected ones, plus restoring a backup file
+function openRoomsModal() {
+  var rooms = storedRooms();
+  openModal("roomsModal", function (box) {
+    box.appendChild(el("h2", null, i18n("lobby.manageRooms")));
+    if (rooms.length) {
+      box.classList.add("wide", "roomsbox");
+      buildRoomPicker(box, rooms);
+    } else box.appendChild(el("p", "note", i18n("lobby.recentEmpty")));
     var input = el("input", "hide");
     input.type = "file";
     input.accept = ".json,application/json";
     input.addEventListener("change", function () {
       if (!input.files.length) return;
-      closeModal("backupModal");
+      closeModal("roomsModal");
       restoreBackupFile(input.files[0]);
     });
     box.appendChild(input);
+    var row = modalCloseRow("roomsModal", i18n("common.close"));
     var restore = el("button", "btn ghost", i18n("lobby.restore"));
     restore.type = "button";
     restore.addEventListener("click", function () {
       input.click();
     });
-    box.appendChild(restore);
-    box.appendChild(modalCloseRow("backupModal", i18n("common.cancel")));
+    row.insertBefore(restore, row.firstChild);
+    box.appendChild(row);
   });
 }
-document
-  .getElementById("lobbyBackup")
-  .addEventListener("click", openBackupModal);
-// Lobby table of the stored rooms in the schnellgrid look; a click (or Enter) on a row rejoins that room
-function renderRecentRooms() {
-  var list = document.getElementById("lobbyRecentList");
-  var rooms = storedRooms();
-  lobbyHasRecent = rooms.length > 0;
-  list.innerHTML = "";
-  document
-    .getElementById("lobbyDelete")
-    .classList.toggle("hide", !rooms.length);
-  if (!rooms.length) {
-    list.appendChild(el("p", "note", i18n("lobby.recentEmpty")));
-    return;
+function buildRoomPicker(box, rooms) {
+  var old = rooms.filter(isOldRoom);
+  function checkbox(label, onChange) {
+    var cb = el("input");
+    cb.type = "checkbox";
+    cb.setAttribute("aria-label", label);
+    cb.addEventListener("change", onChange);
+    return cb;
   }
+  function selected() {
+    return rooms.filter(function (r, i) {
+      return boxes[i].checked;
+    });
+  }
+  function select(wanted) {
+    rooms.forEach(function (r, i) {
+      boxes[i].checked = wanted.indexOf(r) !== -1;
+    });
+    refresh();
+  }
+  function action(cls, label, run) {
+    var b = el("button", cls, label);
+    b.type = "button";
+    b.addEventListener("click", function () {
+      run(selected());
+    });
+    return b;
+  }
+  function refresh() {
+    var n = selected().length;
+    all.checked = n === rooms.length;
+    all.indeterminate = n > 0 && n < rooms.length;
+    count.textContent = i18n("lobby.selected", { n: n, total: rooms.length });
+    save.disabled = remove.disabled = !n;
+  }
+
   var table = el("table", "schnelltable schnellgrid recenttable");
+  var head = recentHeadRow();
+  var all = checkbox(i18n("lobby.selectAll"), function () {
+    select(all.checked ? rooms : []);
+  });
+  var allCell = el("th");
+  allCell.appendChild(all);
+  head.insertBefore(allCell, head.firstChild);
+  table.appendChild(head);
+  var boxes = rooms.map(function (r) {
+    var tr = el("tr", "pickrow");
+    var cb = checkbox(r.code, refresh);
+    var td = el("td");
+    td.appendChild(cb);
+    tr.appendChild(td);
+    appendRecentCells(tr, r);
+    // The whole row is the target, the box alone is small on a phone
+    tr.addEventListener("click", function (e) {
+      if (e.target !== cb) cb.click();
+    });
+    table.appendChild(tr);
+    return cb;
+  });
+  var scroll = el("div", "roompick");
+  scroll.appendChild(table);
+  box.appendChild(scroll);
+
+  var foot = el("div", "lobbyrecentfoot");
+  var count = el("span", "note");
+  count.setAttribute("aria-live", "polite");
+  foot.appendChild(count);
+  if (old.length)
+    foot.appendChild(
+      action(
+        "juryab",
+        i18n("lobby.selectOld", { n: ROOM_OLD_DAYS }),
+        function () {
+          select(old);
+        },
+      ),
+    );
+  box.appendChild(foot);
+  box.appendChild(el("p", "note", i18n("lobby.backupNote")));
+  var actions = el("div", "modalactions");
+  // The popup stays open, so the rooms just saved can be deleted next
+  var save = action("btn", i18n("lobby.backupSave"), downloadBackup);
+  var remove = action("btn", i18n("lobby.deleteSelected"), confirmDeleteRooms);
+  actions.appendChild(save);
+  actions.appendChild(remove);
+  box.appendChild(actions);
+  refresh();
+}
+document
+  .getElementById("lobbyRooms")
+  .addEventListener("click", openRoomsModal);
+// Header row and cells shared by the lobby's room table and the one in openRoomsModal()
+function recentHeadRow() {
   var head = el("tr");
   [
     ["l", i18n("lobby.recentCode")],
@@ -9340,31 +9388,47 @@ function renderRecentRooms() {
   ].forEach(function (h) {
     head.appendChild(el("th", h[0], h[1]));
   });
-  table.appendChild(head);
+  return head;
+}
+function appendRecentCells(tr, r) {
+  tr.appendChild(el("td", "l recentcode", r.code));
+  tr.appendChild(el("td", "l", r.name));
+  tr.appendChild(
+    el("td", null, r.is_chair ? i18n("role.chair") : i18n("role.wing")),
+  );
+  tr.appendChild(el("td", "recentpoints", String(r.filled || 0)));
+  tr.appendChild(
+    el("td", r.judges ? null : "mt", r.judges ? String(r.judges) : "-"),
+  );
+  tr.appendChild(
+    el(
+      "td",
+      null,
+      r.created || r.ts
+        ? new Date(r.created || r.ts).toLocaleDateString(
+            i18n("common.dateLocale"),
+          )
+        : "-",
+    ),
+  );
+}
+// Lobby table of the stored rooms in the schnellgrid look; a click (or Enter) on a row rejoins that room
+function renderRecentRooms() {
+  var list = document.getElementById("lobbyRecentList");
+  var rooms = storedRooms();
+  lobbyHasRecent = rooms.length > 0;
+  list.innerHTML = "";
+  if (!rooms.length) {
+    list.appendChild(el("p", "note", i18n("lobby.recentEmpty")));
+    return;
+  }
+  var table = el("table", "schnelltable schnellgrid recenttable");
+  table.appendChild(recentHeadRow());
   rooms.forEach(function (r) {
     var tr = el("tr", "recentrow");
     tr.tabIndex = 0;
     tr.title = i18n("lobby.reopen", { code: r.code });
-    tr.appendChild(el("td", "l recentcode", r.code));
-    tr.appendChild(el("td", "l", r.name));
-    tr.appendChild(
-      el("td", null, r.is_chair ? i18n("role.chair") : i18n("role.wing")),
-    );
-    tr.appendChild(el("td", "recentpoints", String(r.filled || 0)));
-    tr.appendChild(
-      el("td", r.judges ? null : "mt", r.judges ? String(r.judges) : "-"),
-    );
-    tr.appendChild(
-      el(
-        "td",
-        null,
-        r.created || r.ts
-          ? new Date(r.created || r.ts).toLocaleDateString(
-              i18n("common.dateLocale"),
-            )
-          : "-",
-      ),
-    );
+    appendRecentCells(tr, r);
     tr.addEventListener("click", function () {
       rejoinRecentRoom(r.code);
     });

@@ -195,12 +195,12 @@ in `server.py`.
 **Rooms expire.** A room nobody has used for 90 days is deleted with everything
 in it (`ROOM_MAX_AGE_DAYS` in `server.py`, also stated on `/datenschutz`). A
 device that still has it open says so and keeps its own scores locally. Rooms
-stored on a device stay there until the user deletes old or all rooms via
-**Räume löschen** below the lobby's room list. **Räume sichern / wiederherstellen**
-next to it saves them all, including notes and names, to a file and adds the rooms
-missing on a device back from one. A restored room first takes over the server's
-newer scores, if it still exists there. Review `static/datenschutz.html`
-whenever what the server stores changes.
+stored on a device stay there until the user deletes them via **Räume exportieren
+/ importieren / löschen** below the lobby's room list. It opens a table to select
+rooms in, which can then be deleted or exported to a file, including notes and
+names. The same popup imports the rooms missing on a device from such a file. An
+imported room first takes over the server's newer scores, if it still exists
+there. Review `static/datenschutz.html` whenever what the server stores changes.
 
 ### Identity
 
