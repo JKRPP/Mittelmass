@@ -513,7 +513,6 @@ var STRINGS_EN = {
   "opentab.noSpeaker": "— not assigned —",
   "opentab.pickSpeaker": "— select —",
   "opentab.pickJudge": "— Select adjudicator —",
-  "opentab.applyFreeNames": "Transfer names from OpenTab",
   "opentab.judgeThere": "On OpenTab",
   "opentab.judgeHere": "In this room",
   "opentab.president": "{name} (Chair)",
@@ -525,6 +524,8 @@ var STRINGS_EN = {
   "opentab.missingTitle": "Scores missing",
   "opentab.missingText":
     "These scores are incomplete or not counted and will not be sent: {missing}. Send anyway?",
+  "opentab.openSpeakers":
+    "No speaker is selected for these speeches: {speeches}.",
   "opentab.sending": "Sending ballot…",
   "opentab.sentStatus": "Ballot sent ({id}).",
   "opentab.sentTitle": "Ballot sent",
@@ -540,6 +541,8 @@ var STRINGS_EN = {
   "opentab.errNoAccess":
     "No saved login found for this tournament. Please re-enter your registration URL.",
   "opentab.errNoJudge": "Please assign at least one adjudicator first.",
+  "opentab.errSpeakerTwice":
+    '{name} is entered for two speeches. Please correct this under "Speakers".',
   "opentab.errUnknownServer":
     "Unknown OpenTab server. Known servers: {servers}.",
   "opentab.errUnknownServerHost":

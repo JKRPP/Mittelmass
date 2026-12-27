@@ -107,7 +107,8 @@ judge:
 
 - **Namen**: A menu to enter speaker names. Speaker names are never stored
 or synced to the server and are only displayed to the user themselves for
-tracking purposes.
+tracking purposes. Once the room is connected to Opentab, the chair picks the speakers of team speeches
+from the same dropdowns as in the Opentab tab, also on mobile.
 - **Einzelreden**: One view for each individual speech, users can take notes
 for each indivdual speaker category and give points. Notes are not synced to
 the server and only saved in the users local storage. Users can switch to
@@ -141,8 +142,10 @@ a mail in the judge's own mail app and copies the text, which is then pasted int
 - **Opentab** (chairs only, in the Export tab): If the debate being judged is part of a tournament,
 the chair can paste their ballot url to connect the room to Opentab, match the judges and submit the
 ballot directly, after confirming a table of the scores exactly as they will be sent. Authentication tokens are requested through the server via the chair's private url,
-but only ever stored in the browser's `localStorage`. Free speakers' names are taken over from Opentab
-with **Namen für fraktionsfreie Reden aus OpenTab übernehmen**; the speakers of team speeches are picked from dropdowns.
+but only ever stored in the browser's `localStorage`. Free speakers' names are taken over
+whenever the ballot is loaded or reloaded; the speakers of team speeches start open and are picked from dropdowns
+with the rules of Opentab's own form: one speech per member, so picking someone twice swaps the two speeches, and the last
+open speech is filled in.
 
 ## Basic design
 

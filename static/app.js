@@ -752,6 +752,14 @@ function otLinkRoom(code, link) {
   var key = "opd.opentab." + code;
   if (!link || (LS.get(key, null) || {}).debateId) return;
   LS.set(key, link);
+  if (link.ballot)
+    LS.set(
+      "opd.names." + code,
+      Object.assign(
+        LS.get("opd.names." + code, {}) || {},
+        otFreeNames(link.ballot),
+      ),
+    );
 }
 // Code of the room on this device that belongs to an OpenTab debate, or null; the most recently opened one wins
 function otRoomForDebate(debateId) {
@@ -7828,10 +7836,21 @@ function renderNamen() {
   list.appendChild(stage);
 }
 
-// One seat: a label and a name input, tab order following speaking order
+// One seat: a label and a name input, or OpenTab's dropdown for team speeches once connected; tab order follows speaking order
 function namenSeat(s, label) {
   var seat = el("div", "seat");
   seat.appendChild(el("div", "slbl", label));
+  if (
+    ME.is_chair &&
+    otState.ballot &&
+    teamOf(s) !== null &&
+    otTeamMembers(otState.ballot, teamOf(s)).length
+  ) {
+    var select = otSpeakerSelect(s);
+    select.tabIndex = activeOrdinal(s);
+    seat.appendChild(select);
+    return seat;
+  }
   var input = document.createElement("input");
   input.type = "text";
   input.placeholder = i18n("names.enter");
@@ -8000,7 +8019,7 @@ function namenCard(s, label) {
   card.classList.add("namecard");
   setTeamAccent(card, teamOf(s));
   card.setAttribute("data-s", s);
-  var input = card.querySelector("input");
+  var input = card.querySelector("input, select");
   // Phone keyboards show "next" instead of a return key
   input.enterKeyHint = "next";
   input.addEventListener("focus", function () {
@@ -8013,11 +8032,10 @@ function namenCard(s, label) {
     if (e.key !== "Enter") return;
     e.preventDefault();
     var stage = card.closest(".roomstage");
-    var next =
+    var nextCard =
       stage &&
-      stage.querySelector(
-        '.namecard[data-s="' + nextActiveSpeaker(s) + '"] input',
-      );
+      stage.querySelector('.namecard[data-s="' + nextActiveSpeaker(s) + '"]');
+    var next = nextCard && nextCard.querySelector("input, select");
     if (next) next.focus();
     else input.blur();
   });
@@ -8156,6 +8174,124 @@ function otBuildSlotMap(ballot) {
   });
   return map;
 }
+// Free speakers' names from a ballot, keyed like speakerNames; also for slots the room doesn't show yet
+function otFreeNames(ballot) {
+  var names = {};
+  var slotMap = otBuildSlotMap(ballot);
+  Object.keys(slotMap).forEach(function (s) {
+    var speaker = slotMap[s].speaker;
+    if (teamOf(s) === null && speaker) names["s" + s] = speaker.name;
+  });
+  return names;
+}
+// Runs whenever a ballot is loaded, so OpenTab's names replace typed ones
+function otTakeFreeNames() {
+  var names = otFreeNames(otState.ballot);
+  Object.keys(names).forEach(function (key) {
+    setName(+key.slice(1), names[key]);
+  });
+}
+// OpenTab member uuid a speech is sent with, or null; team speeches only count the chair's pick, since the ballot's entry is just a default
+function otSpeakerOf(slotMap, s) {
+  if (teamOf(s) !== null) return otState.teamSpeakerUuid[s] || null;
+  var sp = slotMap[s];
+  return sp && sp.speaker ? sp.speaker.uuid : null;
+}
+function otTeamMembers(ballot, t) {
+  var team = t === 0 ? ballot.government : ballot.opposition;
+  return team ? team.members : [];
+}
+// Picks who gave a team speech by the rules of OpenTab's own form: one speech per member, so picking someone again swaps the two,
+// and the last open speech goes to the member left over
+function otPickSpeaker(ballot, slotMap, s, uuid) {
+  var members = otTeamMembers(ballot, teamOf(s));
+  var slots = speakersOfTeam(teamOf(s));
+  function assign(slot, id) {
+    var member = members.filter(function (m) {
+      return m.uuid === id;
+    })[0];
+    otState.teamSpeakerUuid[slot] = member ? member.uuid : "";
+    setName(slot, member ? member.name : "");
+  }
+  function slotOf(id) {
+    return slots.filter(function (o) {
+      return otSpeakerOf(slotMap, o) === id;
+    })[0];
+  }
+  var before = otSpeakerOf(slotMap, s);
+  var other = slotOf(uuid);
+  if (other === s) return;
+  assign(s, uuid);
+  if (other !== undefined) assign(other, before);
+  var open = slots.filter(function (o) {
+    return !otSpeakerOf(slotMap, o);
+  });
+  var left = members.filter(function (m) {
+    return slotOf(m.uuid) === undefined;
+  })[0];
+  if (open.length === 1 && left) assign(open[0], left.uuid);
+  saveOtState();
+}
+// Dropdown of the team's members for a team speech, for the OpenTab tab and the Namen view; onPick runs after a choice
+function otSpeakerSelect(s, onPick) {
+  var ballot = otState.ballot;
+  var slotMap = otBuildSlotMap(ballot);
+  var select = el("select", "otspeaker");
+  select.setAttribute("aria-label", SPEAKERS[s].label);
+  select.setAttribute("data-s", s);
+  var blank = el("option", null, i18n("opentab.pickSpeaker"));
+  blank.value = "";
+  blank.disabled = true;
+  select.appendChild(blank);
+  otTeamMembers(ballot, teamOf(s)).forEach(function (m) {
+    var opt = el("option", null, m.name);
+    opt.value = m.uuid;
+    select.appendChild(opt);
+  });
+  select.value = otSpeakerOf(slotMap, s) || "";
+  select.addEventListener("change", function () {
+    otPickSpeaker(ballot, slotMap, s, select.value);
+    // In place, since one pick can change several speeches and a rebuild waits while a dropdown has focus
+    [].forEach.call(document.querySelectorAll(".otspeaker"), function (o) {
+      o.value = otSpeakerOf(slotMap, +o.getAttribute("data-s")) || "";
+    });
+    if (onPick) onPick();
+  });
+  return select;
+}
+// Name of a member picked for two speeches, or ""; only possible with picks from older versions
+function otSpeakerTwice(ballot, slotMap) {
+  var name = "";
+  TEAMS.forEach(function (_, t) {
+    var slots = speakersOfTeam(t);
+    slots.forEach(function (s, i) {
+      var uuid = otSpeakerOf(slotMap, s);
+      slots.slice(i + 1).forEach(function (o) {
+        if (!uuid || otSpeakerOf(slotMap, o) !== uuid) return;
+        name = otSpeakerName(ballot, slotMap[s] || {}, uuid);
+      });
+    });
+  });
+  return name;
+}
+// Drops judges and speakers no longer on the ballot, since OpenTab refuses scores from anyone else
+function otDropUnlisted() {
+  var adjs = otAdjudicators(otState.ballot);
+  Object.keys(otState.judgeMap).forEach(function (uuid) {
+    var listed = adjs.some(function (a) {
+      return a.uuid === uuid;
+    });
+    if (!listed) delete otState.judgeMap[uuid];
+  });
+  Object.keys(otState.teamSpeakerUuid).forEach(function (s) {
+    var uuid = otState.teamSpeakerUuid[s];
+    var listed = otTeamMembers(otState.ballot, teamOf(s)).some(function (m) {
+      return m.uuid === uuid;
+    });
+    if (uuid && !listed) delete otState.teamSpeakerUuid[s];
+  });
+  saveOtState();
+}
 // OpenTab scores for one target from every mapped judge; unfinished and excluded scores are left out rather than sent as 0
 function otScoresFor(target, totalFor) {
   var scores = {};
@@ -8209,12 +8345,9 @@ function otBuildSubmission(ballot, slotMap) {
         : otScoresFor("s" + sIdx, function (rid) {
             return personPunkteFor(rid, sIdx);
           });
-    // Team speeches aren't pre-assigned to a member in the ballot
-    var speakerUuid =
-      (sIdx !== null && otState.teamSpeakerUuid[sIdx]) ||
-      (sp.speaker ? sp.speaker.uuid : null);
+    var ownSpeaker = sp.speaker ? sp.speaker.uuid : null;
     return {
-      speaker: speakerUuid,
+      speaker: sIdx === null ? ownSpeaker : otSpeakerOf(slotMap, sIdx),
       role: sp.role,
       position: sp.position,
       scores: scores,
@@ -8270,14 +8403,6 @@ function otSpeakerName(ballot, speech, uuid) {
 function otPreviewTable(payload, ballot, slotMap) {
   var columns = otAdjudicators(ballot).map(function (adj) {
     return { uuid: adj.uuid, label: otAdjudicatorLabel(ballot, adj) };
-  });
-  // Still mapped although OpenTab has since taken them off the ballot
-  Object.keys(otState.judgeMap).forEach(function (uuid) {
-    var listed = columns.some(function (c) {
-      return c.uuid === uuid;
-    });
-    if (!listed)
-      columns.push({ uuid: uuid, label: roomJudgeName(otState.judgeMap[uuid]) });
   });
   var table = el("table", "schnelltable schnellgrid otpreview");
   var head = el("tr");
@@ -8400,6 +8525,7 @@ function otDoConnectFromBallotUrl(root) {
       otState.debateId = debateId;
       otState.tournamentId = tournamentId;
       otState.ballot = ballot;
+      otTakeFreeNames();
       otState.judgeMap = {};
       otState.teamSpeakerUuid = {};
       saveOtState();
@@ -8447,6 +8573,7 @@ function otDoRegisterAndConnect(root) {
       otState.debateId = debateId;
       otState.tournamentId = tournamentId;
       otState.ballot = ballot;
+      otTakeFreeNames();
       otState.judgeMap = {};
       otState.teamSpeakerUuid = {};
       otPendingTournamentId = null;
@@ -8473,7 +8600,8 @@ function otDoRefresh(root) {
   otGetDebate(otState.apiBase, saved, otState.debateId)
     .then(function (ballot) {
       otState.ballot = ballot;
-      saveOtState();
+      otTakeFreeNames();
+      otDropUnlisted();
       renderOpenTab(root.id);
     })
     .catch(function (err) {
@@ -8506,6 +8634,7 @@ function otDoDisconnect(root) {
 function otDoSubmit(root) {
   commitActiveInput();
   if (!otState.ballot) return;
+  otDropUnlisted();
   if (!Object.keys(otState.judgeMap).length) {
     otStatusMsg(root, i18n("opentab.errNoJudge"), true);
     return;
@@ -8518,15 +8647,30 @@ function otDoSubmit(root) {
     return;
   }
   var slotMap = otBuildSlotMap(otState.ballot);
+  var twice = otSpeakerTwice(otState.ballot, slotMap);
+  if (twice) {
+    otStatusMsg(root, i18n("opentab.errSpeakerTwice", { name: twice }), true);
+    return;
+  }
   var payload = otBuildSubmission(otState.ballot, slotMap);
   var missing = otMissingScores(payload, otState.ballot, slotMap);
+  var open = Object.keys(slotMap)
+    .filter(function (s) {
+      return teamOf(s) !== null && !otSpeakerOf(slotMap, s);
+    })
+    .map(function (s) {
+      return shortLabel(SPEAKERS[s].label);
+    })
+    .join(", ");
   openConfirmModal({
     title: missing
       ? i18n("opentab.missingTitle")
       : i18n("opentab.previewTitle"),
-    text: missing
-      ? i18n("opentab.missingText", { missing: missing })
-      : i18n("opentab.previewText"),
+    text:
+      (open ? i18n("opentab.openSpeakers", { speeches: open }) + " " : "") +
+      (missing
+        ? i18n("opentab.missingText", { missing: missing })
+        : i18n("opentab.previewText")),
     content: otPreviewTable(payload, otState.ballot, slotMap),
     confirmLabel: i18n("opentab.submit"),
     onConfirm: function () {
@@ -8722,7 +8866,7 @@ function renderOpenTab(rootId) {
   speechTableHead.appendChild(el("th", null, i18n("common.speaker")));
   speechTable.appendChild(speechTableHead);
 
-  var teamsByIdx = { 0: ballot.government, 1: ballot.opposition };
+  var teamSpeechLabels = [];
   activeSpeakerIndices().forEach(function (s) {
     var tr = el("tr");
     var lbl = el("td", "l", speakerLabel(s));
@@ -8742,52 +8886,20 @@ function renderOpenTab(rootId) {
       );
     } else {
       // OpenTab's team speech order isn't authoritative, so the chair picks who gave each speech
-      var team = teamsByIdx[SPEAKERS[s].team];
-      var select = document.createElement("select");
-      select.setAttribute("aria-label", speakerLabel(s));
-      var blank = document.createElement("option");
-      blank.value = "";
-      blank.textContent = i18n("opentab.pickSpeaker");
-      select.appendChild(blank);
-      (team ? team.members : []).forEach(function (m) {
-        var opt = document.createElement("option");
-        opt.value = m.uuid;
-        opt.textContent = m.name;
-        if (otState.teamSpeakerUuid[s] === m.uuid) opt.selected = true;
-        select.appendChild(opt);
-      });
-      select.addEventListener("change", function () {
-        if (!select.value) return;
-        var member = (team ? team.members : []).filter(function (m) {
-          return m.uuid === select.value;
-        })[0];
-        if (!member) return;
-        setName(s, member.name);
-        otState.teamSpeakerUuid[s] = member.uuid;
-        saveOtState();
-      });
-      td.appendChild(select);
+      teamSpeechLabels.push({ s: s, node: lbl });
+      td.appendChild(
+        otSpeakerSelect(s, function () {
+          teamSpeechLabels.forEach(function (l) {
+            l.node.textContent = speakerLabel(l.s);
+          });
+        }),
+      );
     }
     tr.appendChild(td);
     speechTable.appendChild(tr);
   });
   speechWrap.appendChild(speechTable);
 
-  var applyFreeBtn = el("button", "btn ghost", i18n("opentab.applyFreeNames"));
-  applyFreeBtn.type = "button";
-  applyFreeBtn.addEventListener("click", function () {
-    commitActiveInput();
-    activeSpeakerIndices()
-      .filter(function (s) {
-        return teamOf(s) === null;
-      })
-      .forEach(function (s) {
-        var sp = slotMap[s];
-        if (sp && sp.speaker) setName(s, sp.speaker.name);
-      });
-    render();
-  });
-  speechWrap.appendChild(applyFreeBtn);
 
   // Map room judges to ballot names
   var judgePanel = el("div");

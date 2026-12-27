@@ -806,7 +806,68 @@ async def opentab(w):
     await w.check("left out scores show as - and don't count", x[1] == ["M", "50", "-", "50.00"], x)
     await chair.ev(CONFIRM)
     await w.check("sends it once confirmed", await chair.until("__sent===1 && " + INFO))
-    await chair.ev("closeModal('infoModal');document.querySelector('#v-opentab select').focus();otDoDisconnect(document.getElementById('v-opentab'));0")
+
+    # The rules of OpenTab's own form: one speech per member
+    await chair.ev(
+        "closeModal('infoModal');otState.teamSpeakerUuid={};otState.ballot.government.members=['m','n','p'].map(function(u){return {uuid:u,name:u.toUpperCase()}});"
+        "dashSectionByView.opentab='redner';document.activeElement.blur();render();"
+        "window.__pick=function(i,v){var s=document.querySelectorAll('#v-opentab select')[i];s.focus();s.value=v;s.dispatchEvent(new Event('change'))};0"
+    )
+    gov = "[[0,2,15].map(function(s){return otState.teamSpeakerUuid[s]||''}),[0,2,5].map(function(i){return document.querySelectorAll('#v-opentab select')[i].value}),[0,2,15].map(getName)]"
+    await chair.ev("otState.ballot.speeches[0].speaker={uuid:'n',name:'N'};render();" + submit)
+    x = await chair.ev("[document.querySelector('#v-opentab select').value,otBuildSubmission(otState.ballot,otBuildSlotMap(otState.ballot)).speeches[0].speaker,document.getElementById('confirmModal').textContent.indexOf(i18n('opentab.openSpeakers',{speeches:[0,1].map(function(s){return shortLabel(SPEAKERS[s].label)}).join(', ')}))!==-1]")
+    await w.check("team speeches start open whatever the ballot says, and are named before sending", x == ["", None, True], x)
+    await chair.ev("closeModal('confirmModal');__pick(0,'m');__pick(2,'n')")
+    x = await chair.ev(gov)
+    await w.check("the last open speech is filled in", x == [["m", "n", "p"], ["m", "n", "p"], ["M", "N", "P"]], x)
+    await chair.ev("__pick(0,'p')")
+    x = await chair.ev(gov)
+    await w.check("picking a member again swaps the speeches", x == [["p", "n", "m"], ["p", "n", "m"], ["P", "N", "M"]], x)
+    await chair.ev("otState.teamSpeakerUuid={0:'m',2:'m'};" + submit)
+    x = await chair.ev("[!!document.getElementById('confirmModal'),document.querySelector('#v-opentab .otstatus').textContent===i18n('opentab.errSpeakerTwice',{name:'M'})]")
+    await w.check("a member with two speeches isn't sent", x == [False, True], x)
+    await chair.ev("otState.teamSpeakerUuid={0:'m',2:'gone'};otState.judgeMap.gone=ME.judge_id;" + submit)
+    x = await chair.ev("[otState.judgeMap.gone===undefined,otState.teamSpeakerUuid,!!document.getElementById('confirmModal')]")
+    await w.check("judges and speakers no longer on the ballot are dropped", x == [True, {"0": "m"}, True], x)
+
+    # Free speakers' names follow the ballot
+    free = "otState.ballot.speeches.filter(function(s){return s.role!=='non_aligned'}).concat([[1,$b],[0,$a]].map(function(x){return {role:'non_aligned',position:x[0],speaker:x[1]&&{uuid:x[1],name:x[1]}}}))"
+    load = "window.otGetDebate=function(){return Promise.resolve(Object.assign({},otState.ballot,{speeches:" + free + "}))};"
+    refresh = "closeModal('confirmModal');setName(5,'typed');otDoRefresh(document.getElementById('v-opentab'));0"
+    await chair.ev(load + refresh, a="Ada", b=None)
+    x = await chair.until("getName(4)==='Ada'") and await chair.ev("getName(5)")
+    await w.check("free speakers' names carry over, one without a speaker keeps its name", x == "typed", x)
+    await chair.ev(load + refresh, a="Ada", b="Bo")
+    await w.check("a reload brings changed ones", await chair.until("getName(5)==='Bo'"))
+    await chair.ev("setDashboardView('namen');render()")
+    x = await chair.ev("[4,5].map(function(s){return document.querySelector('#v-namenroom .namecard[data-s=\"'+s+'\"] input').value})")
+    await w.check("the Namen tab shows them", x == ["Ada", "Bo"], x)
+    boxes = "[0,2,15,1].map(function(s){var e=document.querySelector($root+' .namecard[data-s=\"'+s+'\"]').querySelector('input,select');return [e.tagName,e.value]})"
+    await chair.ev("otState.teamSpeakerUuid={};render();window.__name=function(root,s,v){var e=document.querySelector(root+' .namecard[data-s=\"'+s+'\"] select');e.focus();e.value=v;e.dispatchEvent(new Event('change'))};0")
+    x = await chair.ev(boxes, root="#v-namenroom")
+    await w.check("it has dropdowns for team speeches, unless the ballot has no members", [b[0] for b in x] == ["SELECT"] * 3 + ["INPUT"] and x[0][1] == "", x)
+    await chair.ev("__name('#v-namenroom',0,'m');__name('#v-namenroom',2,'n')")
+    x = [await chair.ev(boxes, root="#v-namenroom"), await chair.ev("[otState.teamSpeakerUuid[15],getName(15)]")]
+    await w.check("they follow the same rules", [b[1] for b in x[0][:3]] == ["m", "n", "p"] and x[1] == ["p", "P"], x)
+    await chair.press("Enter")
+    x = await chair.ev("document.activeElement.closest('.namecard').getAttribute('data-s')")
+    await w.check("Enter goes on to the next speech", x == "3", x)
+    await chair.ev("document.activeElement.blur()")
+    await chair.size(400, 800, True)
+    await chair.ev("showView('namen');render();__name('#namenList',0,'p')")
+    x = [(await chair.ev(boxes, root="#namenList"))[:3], await chair.ev("document.documentElement.scrollWidth")]
+    await w.check("the phone has them too", [b[1] for b in x[0]] == ["p", "n", "m"] and x[1] <= 400, x)
+    await chair.ev("document.activeElement.blur()")
+    await chair.size(1400, 900)
+    await wing.ev("otState.ballot=$ballot;setDashboardView('namen');render()", ballot=await chair.ev("otState.ballot"))
+    await w.check("a wing keeps typing names", await wing.ev("!document.querySelector('#v-namenroom select')"))
+    solo = await w.page()
+    await solo.open("/", LOBBY)
+    await solo.ev("createRoom('Solo',document.getElementById('btnCreate'),function(){},{debateId:'d',tournamentId:'t',ballot:$ballot});0", ballot=await chair.ev("otState.ballot"))
+    await solo.wait("ME && online")
+    x = await solo.ev("[getName(4),getName(5),!!otState.ballot]")
+    await w.check("a room created for a ballot starts with them", x == ["Ada", "Bo", True], x)
+    await chair.ev("dashSectionByView.opentab='redner';setDashboardView('opentab');render();document.querySelector('#v-opentab select').focus();otDoDisconnect(document.getElementById('v-opentab'));0")
     x = await chair.ev("!otState.ballot && !document.querySelector('#v-opentab select') && " + tab + ".length===1", key="opentab.tabConnect")
     await w.check("disconnecting redraws the view", x)
 

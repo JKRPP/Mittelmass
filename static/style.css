@@ -3141,7 +3141,20 @@ body.blattresizing .blattcol {
   background: transparent;
   padding: 10px 12px;
 }
-.namecard input[type="text"]:focus {
+/* OpenTab's dropdown in place of the name input */
+.namecard select {
+  display: block;
+  width: 100%;
+  padding: 10px 8px;
+  border: 0;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.namecard input[type="text"]:focus,
+.namecard select:focus {
   outline: 0;
 }
 .namecard.is-focus {
@@ -3150,6 +3163,9 @@ body.blattresizing .blattcol {
 .namenside.gov .namecard .slbl,
 .namenside.gov .namecard input[type="text"] {
   text-align: right;
+}
+.namenside.gov .namecard select {
+  text-align-last: right;
 }
 .namenside.gov .namecard.is-focus {
   box-shadow: inset -3px 0 0 var(--team-accent);

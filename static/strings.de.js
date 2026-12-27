@@ -526,7 +526,6 @@ var STRINGS_DE = {
   "opentab.noSpeaker": "— keine Zuordnung —",
   "opentab.pickSpeaker": "— auswählen —",
   "opentab.pickJudge": "— Jurierende:n wählen —",
-  "opentab.applyFreeNames": "Namen aus OpenTab übernehmen",
   "opentab.judgeThere": "Auf OpenTab",
   "opentab.judgeHere": "In diesem Raum",
   "opentab.president": "{name} (Vorsitz)",
@@ -538,6 +537,8 @@ var STRINGS_DE = {
   "opentab.missingTitle": "Wertungen fehlen",
   "opentab.missingText":
     "Diese Wertungen sind unvollständig oder zählen nicht und werden nicht übermittelt: {missing}. Trotzdem absenden?",
+  "opentab.openSpeakers":
+    "Für diese Reden ist niemand ausgewählt: {speeches}.",
   "opentab.sending": "Sende Ballot…",
   "opentab.sentStatus": "Ballot übermittelt ({id}).",
   "opentab.sentTitle": "Ballot übermittelt",
@@ -554,6 +555,8 @@ var STRINGS_DE = {
     "Kein gespeicherter Zugang mehr für dieses Turnier. Bitte Registrierungs-URL erneut einfügen.",
   "opentab.errNoJudge":
     "Bitte zuerst mindestens eine:n Jurierende:n auswählen.",
+  "opentab.errSpeakerTwice":
+    "{name} ist für zwei Reden eingetragen. Bitte unter „Redner:innen“ korrigieren.",
   "opentab.errUnknownServer":
     "Unbekannter OpenTab-Server. Unterstützt: {servers}.",
   "opentab.errUnknownServerHost":
