@@ -280,8 +280,9 @@ var STRINGS_DE = {
 
   // Names view
   "names.enter": "Name eingeben",
-  "names.noFree": "Keine fraktionsfreien Reden in dieser Runde",
-  "names.freeSlot": "{n}. Rede",
+  "names.fewerFree": "Eine fraktionsfreie Rede weniger",
+  "names.moreFree": "Eine fraktionsfreie Rede mehr",
+  "names.addOffline": "+ Offline",
   "names.localNote":
     "Namen sind optional, werden nur lokal gespeichert und nicht synchronisiert.",
 
@@ -327,7 +328,6 @@ var STRINGS_DE = {
   "offline.judgeShort": "Offline",
   "offline.numbered": "Offline {n}",
   "offline.add": "+ Offline-Jurierende:r",
-  "offline.addLong": "+ Offline-Jurierende:n hinzufügen",
   "offline.addTip": "Offline-Jurierende:n hinzufügen",
   "offline.addAnotherTip": "Weitere:n Offline-Jurierende:n hinzufügen",
   "offline.confirmRemove":

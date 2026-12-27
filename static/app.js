@@ -2468,13 +2468,6 @@ function addOfflineJudge(name) {
   render();
   return id;
 }
-// Creates an offline judge and opens the Offline-Jurierende tab, which stays hidden until one exists
-function addOfflineJudgeAndOpenPanel() {
-  addOfflineJudge("");
-  if (isDesktopWidth()) setDashboardView("offline");
-  else showView("offlinem");
-  render();
-}
 function renameOfflineJudge(id, name) {
   if (!ME || !ME.is_chair || !offlineJudges[id]) return;
   // No render() here: this fires on blur while Tab moves into a score field, and rebuilding would strand focus
@@ -2562,6 +2555,7 @@ function resetRoomState() {
   queue = {};
   notes = {};
   speakerNames = {};
+  namenMenu = null;
   deductions = {};
   myExclusions = {};
   remoteExclusions = {};
@@ -3607,23 +3601,25 @@ function handOverButton(cls) {
   b.addEventListener("click", openHandOverModal);
   return b;
 }
+function confirmHandOver(id) {
+  openConfirmModal({
+    text: i18n("jury.confirmHandOver", { name: peers[id].name }),
+    confirmLabel: i18n("jury.handOver"),
+    onConfirm: function () {
+      handOverChair(id);
+    },
+  });
+}
 function openHandOverModal() {
   openModal("handOverModal", function (box) {
     box.appendChild(el("h2", null, i18n("jury.handOver")));
     box.appendChild(el("p", "note", i18n("jury.handOverNote")));
     handOverCandidates().forEach(function (id) {
-      var name = peers[id].name;
-      var b = el("button", "btn ghost handoverpick", name);
+      var b = el("button", "btn ghost handoverpick", peers[id].name);
       b.type = "button";
       b.addEventListener("click", function () {
         closeModal("handOverModal");
-        openConfirmModal({
-          text: i18n("jury.confirmHandOver", { name: name }),
-          confirmLabel: i18n("jury.handOver"),
-          onConfirm: function () {
-            handOverChair(id);
-          },
-        });
+        confirmHandOver(id);
       });
       box.appendChild(b);
     });
@@ -4686,7 +4682,7 @@ function renderDashChrome() {
   [].forEach.call(
     document.querySelectorAll('#dashNav button[data-dv="offline"]'),
     function (b) {
-      // Hidden until an offline judge exists (see addOfflineJudgeAndOpenPanel())
+      // Hidden until an offline judge exists (see addOfflineJudge())
       b.classList.toggle(
         "hide",
         !ME.is_chair || !Object.keys(offlineJudges).length,
@@ -5913,6 +5909,12 @@ document.addEventListener("keydown", function (e) {
 });
 
 // Chair-only: number of active free-speaker slots; lowering never deletes scores
+function setFreeSpeakerCount(n) {
+  commitActiveInput(); // A focused name field would block the render below
+  writeRoomOp({ kind: "free", count: n });
+  snapToActiveSpeaker();
+  render();
+}
 function openFreeSpeakersModal() {
   var input;
   openModal("freeSpeakersModal", function (box) {
@@ -5947,9 +5949,7 @@ function buildFreeSpeakersBox(box) {
       err.textContent = i18n("free.errRange", { max: MAX_FREE_SPEAKERS });
       return;
     }
-    writeRoomOp({ kind: "free", count: n });
-    snapToActiveSpeaker();
-    render();
+    setFreeSpeakerCount(n);
     closeModal("freeSpeakersModal");
   });
   var cancelBtn = el("button", "btn ghost", i18n("common.cancel"));
@@ -6665,23 +6665,39 @@ function offlineAddButton() {
   });
   return b;
 }
-function offlineJudgeName(id) {
-  return (
-    (offlineJudges[id] || {}).name ||
-    i18n("offline.numbered", {
-      n: Object.keys(offlineJudges).indexOf(id) + 1,
-    })
-  );
+function offlineNumber(id) {
+  return i18n("offline.numbered", {
+    n: Object.keys(offlineJudges).indexOf(id) + 1,
+  });
 }
-// Grey head cell like the Jury card: frameless name field plus a remove button
+function offlineJudgeName(id) {
+  return (offlineJudges[id] || {}).name || offlineNumber(id);
+}
+function askRemoveOfflineJudge(id) {
+  commitActiveInput();
+  var name = (offlineJudges[id] || {}).name;
+  // Nothing to lose yet, so no confirmation
+  if (!name && !offlineFilledCount(id)) {
+    removeOfflineJudge(id);
+    return;
+  }
+  openConfirmModal({
+    text: i18n("offline.confirmRemove", {
+      name: name || i18n("offline.judge"),
+    }),
+    confirmLabel: i18n("common.remove"),
+    onConfirm: function () {
+      removeOfflineJudge(id);
+    },
+  });
+}
+// Grey head cell: frameless name field plus a remove button
 function offlineJudgeHead(id, tabIdx) {
   var th = el("th", "offlinejudgehead");
   var band = el("div", "offlinejudgeband");
   var nameInp = el("input", "offlinejudgename");
   nameInp.type = "text";
-  nameInp.placeholder = i18n("offline.numbered", {
-    n: Object.keys(offlineJudges).indexOf(id) + 1,
-  });
+  nameInp.placeholder = offlineNumber(id);
   nameInp.value = (offlineJudges[id] || {}).name || "";
   nameInp.tabIndex = tabIdx;
   nameInp.addEventListener("change", function () {
@@ -6694,22 +6710,7 @@ function offlineJudgeHead(id, tabIdx) {
   del.title = i18n("common.remove");
   del.setAttribute("aria-label", i18n("common.remove"));
   del.addEventListener("click", function () {
-    commitActiveInput();
-    var name = (offlineJudges[id] || {}).name;
-    // Nothing to lose yet, so no confirmation
-    if (!name && !offlineFilledCount(id)) {
-      removeOfflineJudge(id);
-      return;
-    }
-    openConfirmModal({
-      text: i18n("offline.confirmRemove", {
-        name: name || i18n("offline.judge"),
-      }),
-      confirmLabel: i18n("common.remove"),
-      onConfirm: function () {
-        removeOfflineJudge(id);
-      },
-    });
+    askRemoveOfflineJudge(id);
   });
   band.appendChild(del);
   th.appendChild(band);
@@ -7825,177 +7826,18 @@ function renderNotes() {
   root.appendChild(wrap);
 }
 
-// Mobile "Namen" tab: the desktop room layout (facing teams, Fraktionsfrei below) without the Jury card
+// Phone "Namen" tab: the room plan with a field next to every seat
 function renderNamen() {
   var list = document.getElementById("namenList");
   if (!list) return;
-  var title = document.getElementById("namenTitle");
-  if (title && ME) title.textContent = i18n("room.title", { code: ME.code });
+  document.getElementById("namenTitle").textContent = i18n("room.title", {
+    code: ME.code,
+  });
   if (dashEditGuard(list)) return;
   list.innerHTML = "";
-  var stage = namenStage();
-  stage.appendChild(namenJuryCard());
-  list.appendChild(stage);
+  list.appendChild(namenStage(false));
 }
-
-// One seat: a label and a name input, or OpenTab's dropdown for team speeches once connected; tab order follows speaking order
-function namenSeat(s, label) {
-  var seat = el("div", "seat");
-  seat.appendChild(el("div", "slbl", label));
-  if (
-    ME.is_chair &&
-    otState.ballot &&
-    teamOf(s) !== null &&
-    otTeamMembers(otState.ballot, teamOf(s)).length
-  ) {
-    var select = otSpeakerSelect(s);
-    select.tabIndex = activeOrdinal(s);
-    seat.appendChild(select);
-    return seat;
-  }
-  var input = document.createElement("input");
-  input.type = "text";
-  input.placeholder = i18n("names.enter");
-  input.value = getName(s);
-  input.tabIndex = activeOrdinal(s);
-  input.addEventListener("input", function () {
-    setName(s, input.value);
-  });
-  seat.appendChild(input);
-  return seat;
-}
-
-// Room layout shared by desktop and mobile Namen: Regierung and Opposition facing, Fraktionsfrei below
-function namenStage() {
-  var stage = el("div", "roomstage");
-  var gov = el("div", "namenside gov team-gov");
-  gov.appendChild(el("div", "namensidehead", i18n("team.gov")));
-  gov.appendChild(namenCard(0, i18n("speech.opening")));
-  gov.appendChild(namenCard(2, i18n("speech.supplement")));
-  gov.appendChild(namenCard(15, i18n("speech.closing")));
-  stage.appendChild(gov);
-  var opp = el("div", "namenside opp team-opp");
-  opp.appendChild(el("div", "namensidehead", i18n("team.opp")));
-  opp.appendChild(namenCard(1, i18n("speech.opening")));
-  opp.appendChild(namenCard(3, i18n("speech.supplement")));
-  opp.appendChild(namenCard(14, i18n("speech.closing")));
-  stage.appendChild(opp);
-
-  var free = el("div", "namenside free team-free");
-  free.appendChild(el("div", "namensidehead", i18n("team.free")));
-  var freeRow = el("div", "namenfreerow");
-  var freeIdx = activeSpeakerIndices().filter(function (s) {
-    return teamOf(s) === null;
-  });
-  if (freeIdx.length === 0) {
-    free.appendChild(el("div", "namenempty", i18n("names.noFree")));
-  } else {
-    freeIdx.forEach(function (s, i) {
-      freeRow.appendChild(namenCard(s, i18n("names.freeSlot", { n: i + 1 })));
-    });
-    free.appendChild(freeRow);
-  }
-  if (ME.is_chair) {
-    var freeCountBtn = el("button", "juryab freectrl", i18n("free.change"));
-    freeCountBtn.type = "button";
-    freeCountBtn.tabIndex = -1;
-    freeCountBtn.addEventListener("click", openFreeSpeakersModal);
-    free.appendChild(freeCountBtn);
-  }
-  stage.appendChild(free);
-  return stage;
-}
-
-// "Name (Offline, Trainee)"; empty statuses are skipped
-function nameWithStatus(name, statuses) {
-  var status = statuses.filter(Boolean).join(", ");
-  return status ? i18n("jury.nameStatus", { name: name, status: status }) : name;
-}
-// Jury card of both Namen views: every judge, the chair's Wing/Trainee switches and the add button for offline judges
-function namenJuryCard() {
-  var jury = el("div", "roomtable jury");
-  jury.appendChild(el("div", "tname", i18n("common.jury")));
-  Object.keys(peers).forEach(function (id) {
-    var j = peers[id];
-    var row = el("div", "juryrow");
-    row.appendChild(el("span", "dot " + (j.online ? "on" : "off")));
-    row.appendChild(
-      el(
-        "span",
-        "juryname",
-        j.is_chair
-          ? i18n("jury.nameChair", { name: j.name })
-          : nameWithStatus(j.name, [j.hidden && i18n("role.trainee")]),
-      ),
-    );
-    // Only the chair can toggle a wing's trainee status (the server enforces this too)
-    if (ME.is_chair && !j.is_chair) {
-      var btn = el(
-        "button",
-        "juryab",
-        j.hidden ? i18n("jury.toWing") : i18n("jury.toTrainee"),
-      );
-      btn.type = "button";
-      btn.tabIndex = -1;
-      btn.title = j.hidden ? i18n("jury.toWingTip") : i18n("jury.toTraineeTip");
-      btn.addEventListener("click", function () {
-        confirmHiddenToggle(id, j.name, !j.hidden);
-      });
-      row.appendChild(btn);
-    }
-    jury.appendChild(row);
-  });
-  Object.keys(offlineJudges).forEach(function (id, i) {
-    var name = offlineJudges[id].name || i18n("offline.numbered", { n: i + 1 });
-    var j = offlineJudges[id];
-    var row = el("div", "juryrow");
-    row.appendChild(el("span", "dot off"));
-    row.appendChild(
-      el(
-        "span",
-        "juryname",
-        nameWithStatus(name, [
-          j.name && i18n("common.offline"),
-          j.hidden && i18n("role.trainee"),
-        ]),
-      ),
-    );
-    if (ME.is_chair) {
-      var btn = el(
-        "button",
-        "juryab",
-        j.hidden ? i18n("jury.toWing") : i18n("jury.toTrainee"),
-      );
-      btn.type = "button";
-      btn.tabIndex = -1;
-      btn.title = j.hidden ? i18n("jury.toWingTip") : i18n("jury.toTraineeTip");
-      btn.addEventListener("click", function () {
-        confirmHiddenToggle(OFFLINE_ID_PREFIX + id, name, !j.hidden);
-      });
-      row.appendChild(btn);
-    }
-    jury.appendChild(row);
-  });
-  if (ME.is_chair) {
-    var addOfflineBtn = el(
-      "button",
-      "offlinejudgeadd",
-      i18n("offline.addLong"),
-    );
-    addOfflineBtn.type = "button";
-    addOfflineBtn.tabIndex = -1;
-    addOfflineBtn.addEventListener("click", addOfflineJudgeAndOpenPanel);
-    jury.appendChild(addOfflineBtn);
-    var handOver = handOverButton("offlinejudgeadd");
-    if (handOver) {
-      handOver.tabIndex = -1;
-      jury.appendChild(handOver);
-    }
-  }
-  return jury;
-}
-
-// Desktop "Namen" view laid out like the room: facing teams with Fraktionsfrei below, Jury to the right, note at the bottom
+// Desktop "Namen" view: the same plan at a larger scale
 function renderNamenRoom() {
   var root = document.getElementById("v-namenroom");
   if (!root) return;
@@ -8006,141 +7848,506 @@ function renderNamenRoom() {
   wrap.appendChild(
     el("h1", "roomtitle", i18n("room.title", { code: ME.code })),
   );
-
-  var stage = namenStage();
-  stage.appendChild(namenJuryCard());
-
-  wrap.appendChild(stage);
+  wrap.appendChild(namenStage(true));
   wrap.appendChild(el("p", "sub", i18n("names.localNote")));
   root.appendChild(wrap);
 }
 
-// Name card: namenSeat restyled as a team-banded card; Enter jumps to the next speech within the same stage
-function namenCard(s, label) {
-  var card = namenSeat(s, label);
-  card.classList.add("namecard");
-  setTeamAccent(card, teamOf(s));
-  card.setAttribute("data-s", s);
-  var input = card.querySelector("input, select");
+// The chair picks team speeches from OpenTab's members once a ballot is loaded
+function hasSpeakerPick(s) {
+  return !!(
+    ME.is_chair &&
+    otState.ballot &&
+    teamOf(s) !== null &&
+    otTeamMembers(otState.ballot, teamOf(s)).length
+  );
+}
+// Name shown at a seat; a typed name doesn't count while the pick is still open
+function seatName(s) {
+  return hasSpeakerPick(s) && !otState.teamSpeakerUuid[s] ? "" : getName(s);
+}
+// Empty name field; a textarea, since inputs can't wrap long names
+function nameInput() {
+  var field = el("textarea");
+  field.rows = 1;
+  field.addEventListener("input", function () {
+    // Pasted line breaks
+    if (/[\r\n]/.test(field.value))
+      field.value = field.value.replace(/[\r\n]+/g, " ");
+  });
+  return field;
+}
+// Lets a field next to a seat grow with its text, by laying it over a copy that wraps
+function wrapField(field) {
+  var box = el("div", "wrapfield");
+  box.appendChild(el("span", "wraptext"));
+  box.appendChild(field);
+  field.addEventListener("input", function () {
+    fillWrapText(box);
+  });
+  return box;
+}
+function fillWrapText(box) {
+  var field = box.lastChild,
+    text = box.firstChild;
+  var shown = field.value;
+  if (field.tagName === "SELECT")
+    shown = shown && field.options[field.selectedIndex].text;
+  text.textContent =
+    shown || field.getAttribute("placeholder") || field.options[0].text;
+  text.classList.toggle("empty", !shown);
+  text.classList.toggle("long", shown.length > 20);
+}
+// Name field of a speech, or OpenTab's dropdown; Enter goes on to the next speech
+function nameField(s) {
+  var field;
+  if (hasSpeakerPick(s)) {
+    // One pick can change several speeches
+    field = otSpeakerSelect(s, function () {
+      activeSpeakerIndices().forEach(paintSeat);
+    });
+  } else {
+    field = nameInput();
+    field.placeholder = i18n("names.enter");
+    field.value = getName(s);
+    field.setAttribute("aria-label", SPEAKERS[s].label);
+    field.addEventListener("input", function () {
+      setName(s, field.value);
+      paintSeat(s);
+    });
+  }
+  field.tabIndex = activeOrdinal(s);
   // Phone keyboards show "next" instead of a return key
-  input.enterKeyHint = "next";
-  input.addEventListener("focus", function () {
-    namenFocus(card.closest(".roomstage"), s);
-  });
-  input.addEventListener("blur", function () {
-    namenFocus(card.closest(".roomstage"), -1);
-  });
-  input.addEventListener("keydown", function (e) {
+  field.enterKeyHint = "next";
+  field.addEventListener("keydown", function (e) {
     if (e.key !== "Enter") return;
     e.preventDefault();
-    var stage = card.closest(".roomstage");
-    var nextCard =
-      stage &&
-      stage.querySelector('.namecard[data-s="' + nextActiveSpeaker(s) + '"]');
-    var next = nextCard && nextCard.querySelector("input, select");
-    if (next) next.focus();
-    else input.blur();
+    var next = nextActiveSpeaker(s);
+    if (next === -1) field.blur();
+    else focusNameField(next);
   });
-  return card;
+  return field;
 }
-// Marks the focused card and the next speech in stage with an arrow between them (-1 clears)
-function namenFocus(stage, s) {
-  if (!stage) return;
-  var n = s < 0 ? -1 : nextActiveSpeaker(s);
-  [].forEach.call(stage.querySelectorAll(".namecard"), function (c) {
-    var k = +c.getAttribute("data-s");
-    c.classList.toggle("is-focus", k === s);
-    c.classList.toggle("is-next", k === n);
+function focusNameField(key) {
+  var label = document
+    .getElementById(isDesktopWidth() ? "v-namenroom" : "namenList")
+    .querySelector('.seatlabel[data-s="' + key + '"]');
+  var field = label && label.querySelector("textarea, select");
+  if (field) field.focus();
+}
+function offlineNameField(id) {
+  var realId = offlineRealId(id);
+  var field = nameInput();
+  field.placeholder = offlineNumber(realId);
+  field.value = (offlineJudges[realId] || {}).name || "";
+  field.setAttribute("aria-label", i18n("offline.judge"));
+  field.addEventListener("change", function () {
+    if (!offlineJudges[realId]) return;
+    renameOfflineJudge(realId, field.value.trim());
+    paintSeat(id);
   });
-  var old = stage.querySelector(".namenarrow");
-  if (old) stage.removeChild(old);
-  if (s < 0) return;
-  var nextCard =
-    n < 0 ? null : stage.querySelector('.namecard[data-s="' + n + '"]');
-  if (!nextCard) return;
-  stage.appendChild(
-    namenArrow(
-      stage,
-      stage.querySelector('.namecard[data-s="' + s + '"]'),
-      nextCard,
-    ),
+  field.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    field.blur();
+  });
+  return field;
+}
+// Updates a seat in place, since a rebuild would swallow the click that left the field
+function paintSeat(key) {
+  fillSeat(document, key);
+}
+function fillSeat(root, key) {
+  var judge = typeof key === "string";
+  var name = judge ? judgeSeatName(key) : seatName(key);
+  [].forEach.call(
+    root.querySelectorAll('.namenstage [data-s="' + key + '"]'),
+    function (e) {
+      if (e.classList.contains("seatdot")) {
+        e.classList.toggle("filled", judge ? !isTraineeId(key) : !!name);
+        e.setAttribute("aria-label", judge ? name : speakerLabel(key));
+      }
+      var box = e.querySelector(".wrapfield");
+      if (box) fillWrapText(box);
+      var text = e.querySelector(".seatname");
+      if (!text) return;
+      text.textContent = name;
+      text.classList.toggle("long", name.length > 20);
+    },
   );
 }
-// Curved SVG arrow between the edges of two cards inside stage
-function namenArrow(stage, from, to) {
-  var NS = "http://www.w3.org/2000/svg";
-  var box = stage.getBoundingClientRect();
-  function rect(c) {
-    var r = c.getBoundingClientRect();
-    return {
-      x: r.left - box.left + r.width / 2,
-      y: r.top - box.top + r.height / 2,
-      w: r.width / 2,
-      h: r.height / 2,
-    };
+
+// Judges in seating order: the chair next to the free speakers, offline judges at the far end
+function namenJudgeIds() {
+  return chairFirstIds(Object.keys(peers)).concat(
+    Object.keys(offlineJudges).map(function (id) {
+      return OFFLINE_ID_PREFIX + id;
+    }),
+  );
+}
+// "Name (Offline, Trainee)"; empty statuses are skipped
+function nameWithStatus(name, statuses) {
+  var status = statuses.filter(Boolean).join(", ");
+  return status ? i18n("jury.nameStatus", { name: name, status: status }) : name;
+}
+function judgeSeatName(id) {
+  var trainee = isTraineeId(id) && i18n("role.trainee");
+  if (!isOfflineId(id))
+    return peers[id].is_chair
+      ? i18n("jury.nameChair", { name: peers[id].name })
+      : nameWithStatus(peers[id].name, [trainee]);
+  var realId = offlineRealId(id);
+  return nameWithStatus(offlineJudgeName(realId), [
+    offlineJudges[realId].name && i18n("common.offline"),
+    trainee,
+  ]);
+}
+// What the chair can do with a judge, for the menu of their seat
+function addJudgeActions(host, id) {
+  function add(label, tip, onClick) {
+    var b = el("button", "btn ghost", label);
+    b.type = "button";
+    if (tip) b.title = tip;
+    b.addEventListener("click", function () {
+      closeNamenMenu();
+      onClick();
+    });
+    host.appendChild(b);
   }
-  // Point where the line from the card centre towards q leaves the card, plus a small gap
-  function edge(p, q) {
-    var dx = q.x - p.x,
-      dy = q.y - p.y;
-    var k = Math.min(
-      p.w / Math.max(Math.abs(dx), 1e-6),
-      p.h / Math.max(Math.abs(dy), 1e-6),
-      1,
+  if (!isOfflineId(id) && peers[id].is_chair) {
+    var handOver = handOverButton("btn ghost");
+    if (handOver) host.appendChild(handOver);
+    return;
+  }
+  var hidden = isTraineeId(id);
+  add(
+    hidden ? i18n("jury.toWing") : i18n("jury.toTrainee"),
+    hidden ? i18n("jury.toWingTip") : i18n("jury.toTraineeTip"),
+    function () {
+      confirmHiddenToggle(id, roomJudgeName(id), !hidden);
+    },
+  );
+  if (isOfflineId(id))
+    add(i18n("common.remove"), null, function () {
+      askRemoveOfflineJudge(offlineRealId(id));
+    });
+  else if (!hidden)
+    add(i18n("jury.handOver"), null, function () {
+      confirmHandOver(id);
+    });
+}
+// Menu of a judge's seat, the judge id while it is open
+var namenMenu = null;
+function closeNamenMenu() {
+  if (namenMenu === null) return;
+  namenMenu = null;
+  // Removed directly, since a render waits while a name field has focus
+  var menu = document.querySelector(".namenmenu");
+  if (menu) menu.remove();
+  [].forEach.call(
+    document.querySelectorAll(".seatdot.jury.is-focus"),
+    function (dot) {
+      dot.classList.remove("is-focus");
+    },
+  );
+}
+document.addEventListener("click", function (e) {
+  if (!e.target.closest(".namenmenu, button.seatdot, .pickable")) closeNamenMenu();
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape") closeNamenMenu();
+});
+function pickSeat(key) {
+  if (typeof key !== "string") return focusNameField(key);
+  var open = namenMenu !== key;
+  closeNamenMenu();
+  commitActiveInput();
+  if (open) namenMenu = key;
+  render();
+}
+
+// Room plan measures in px, x counted from the middle of the room; benches are the angled FFR and Jury tables
+var NAMEN_WIDE = {
+  dot: 46,
+  top: 76,
+  teamNameH: 38,
+  teamStep: 70,
+  teamX: 105,
+  teamHalf: 40,
+  gap: 12,
+  labelH: 34,
+  labelW: 230,
+  benchTop: 116,
+  benchStep: 66,
+  benchAngle: 35,
+  benchSpan: 200,
+  benchHalf: 32,
+  benchX: 14,
+  headX: 5,
+  headUp: 88,
+};
+var NAMEN_NARROW = {
+  dot: 38,
+  top: 66,
+  teamNameH: 34,
+  teamStep: 50,
+  teamX: 34,
+  teamHalf: 26,
+  gap: 7,
+  labelH: 40,
+  labelW: 130,
+  benchTop: 78,
+  benchStep: 46,
+  benchAngle: 80,
+  benchSpan: 24,
+  benchHalf: 24,
+  benchX: 8,
+  headX: 8,
+  headUp: 68,
+};
+// Places e beside the middle: edge is the distance of its inner side, on the left for side -1
+function placeBeside(e, side, edge, top) {
+  e.classList.add(side < 0 ? "left" : "right");
+  e.style[side < 0 ? "right" : "left"] = "calc(50% + " + edge + "px)";
+  e.style.top = top + "px";
+  return e;
+}
+// Room plan of both Namen views: teams facing each other, Fraktionsfrei and Jury on angled benches below
+function namenStage(wide) {
+  var m = wide ? NAMEN_WIDE : NAMEN_NARROW;
+  var stage = el("div", "namenstage" + (wide ? " seatwide" : ""));
+  var menuSeat = null;
+
+  function addTable(x, y, width, height, turn, cls) {
+    var t = el("div", "seattable " + cls);
+    t.style.left = "calc(50% + " + (x - width / 2) + "px)";
+    t.style.top = y - height / 2 + "px";
+    t.style.width = width + "px";
+    t.style.height = height + "px";
+    if (turn) t.style.transform = "rotate(" + turn + "rad)";
+    stage.appendChild(t);
+  }
+  function addSeat(key, x, y, cls) {
+    var judge = typeof key === "string";
+    // Wings can't change judges, so those seats only show who sits there
+    var dot = el(judge && !ME.is_chair ? "span" : "button", "seatdot " + cls);
+    if (judge)
+      dot.textContent = (
+        isTraineeId(key)
+          ? i18n("role.trainee")
+          : !isOfflineId(key) && peers[key].is_chair
+            ? i18n("role.chair")
+            : i18n("role.wing")
+      ).charAt(0);
+    else dot.textContent = String(activeOrdinal(key));
+    dot.setAttribute("data-s", key);
+    dot.style.left = "calc(50% + " + (x - m.dot / 2) + "px)";
+    dot.style.top = y - m.dot / 2 + "px";
+    if (dot.tagName === "BUTTON") {
+      dot.type = "button";
+      if (wide) dot.tabIndex = -1;
+      dot.addEventListener("click", function () {
+        pickSeat(key);
+      });
+    }
+    if (key === namenMenu) {
+      dot.classList.add("is-focus");
+      menuSeat = { x: x, y: y };
+    }
+    stage.appendChild(dot);
+    return dot;
+  }
+  function addLabel(key, side, edge, top, dot) {
+    var judge = typeof key === "string";
+    var label = el("div", "seatlabel");
+    label.setAttribute("data-s", key);
+    label.style.width =
+      "min(" + m.labelW + "px, calc(50% - " + Math.ceil(edge) + "px))";
+    var body = el("div", "seatbody");
+    body.style.height = m.labelH + "px";
+    if (judge)
+      body.appendChild(
+        el(
+          "span",
+          "dot " + (!isOfflineId(key) && peers[key].online ? "on" : "off"),
+        ),
+      );
+    if (!judge || (isOfflineId(key) && ME.is_chair)) {
+      if (!judge) label.classList.add("namecard");
+      var field = judge ? offlineNameField(key) : nameField(key);
+      // The usual prompts are too long for a phone
+      if (!judge && !wide)
+        field.setAttribute("placeholder", i18n("common.name"));
+      field.addEventListener("focus", function () {
+        closeNamenMenu();
+        dot.classList.add("is-focus");
+      });
+      field.addEventListener("blur", function () {
+        dot.classList.remove("is-focus");
+      });
+      body.appendChild(wrapField(field));
+      // The room around a single line belongs to the field too
+      body.addEventListener("click", function (e) {
+        if (e.target !== field) field.focus();
+      });
+    } else {
+      body.appendChild(el("span", "seatname juryname"));
+      if (ME.is_chair) {
+        label.classList.add("pickable");
+        label.addEventListener("click", function () {
+          pickSeat(key);
+        });
+      }
+    }
+    label.appendChild(body);
+    stage.appendChild(placeBeside(label, side, edge, top));
+  }
+
+  // Team names are only known from OpenTab's ballot; without them the tables move up
+  var ballot = otState.ballot;
+  var top = ballot ? m.top : m.top - m.teamNameH;
+  var teamLen = m.teamStep * 3;
+  TEAMS.forEach(function (team, t) {
+    var side = t === 0 ? -1 : 1,
+      cls = teamClass(t);
+    var head = el("div", "teamhead " + cls);
+    head.appendChild(el("div", "namensidehead", team));
+    var entry = ballot && (t === 0 ? ballot.government : ballot.opposition);
+    if (entry) {
+      var name = el("div", "teamname", entry.name);
+      name.title = entry.name;
+      head.appendChild(name);
+    }
+    stage.appendChild(placeBeside(head, side, m.headX, 0));
+    addTable(side * m.teamX, top + teamLen / 2, m.teamHalf * 2, teamLen, 0, cls);
+    speakersOfTeam(t).forEach(function (s, i) {
+      var y = top + m.teamStep * (i + 0.5);
+      var dot = addSeat(s, side * m.teamX, y, cls);
+      addLabel(
+        s,
+        side,
+        m.teamX + m.teamHalf + m.gap,
+        y - m.labelH / 2,
+        dot,
+      );
+    });
+  });
+
+  var y0 = top + teamLen + m.benchTop;
+  var bottom = y0;
+  // Free speakers start at the outer end, the chair in the middle; a longer bench stands steeper, so its names keep their room
+  function addBench(keys, side, cls) {
+    // Never shorter than for three, so small rooms keep the same picture
+    var n = Math.max(keys.length, 3);
+    var len = m.benchStep * n;
+    var angle = Math.max(
+      (m.benchAngle * Math.PI) / 180,
+      Math.acos(Math.min(1, m.benchSpan / len)),
     );
-    var len = Math.sqrt(dx * dx + dy * dy) || 1;
-    return {
-      x: p.x + dx * k + (dx / len) * 6,
-      y: p.y + dy * k + (dy / len) * 6,
-    };
+    var cos = Math.cos(angle),
+      sin = Math.sin(angle);
+    var last = m.benchX + (m.benchStep / 2) * cos + m.benchHalf * sin;
+    var first = last + (n - 1) * m.benchStep * cos;
+    addTable(
+      (side * (first + last)) / 2,
+      y0 + ((n - 1) * m.benchStep * sin) / 2,
+      len,
+      m.benchHalf * 2,
+      -side * angle,
+      cls,
+    );
+    // On a steep bench the label moves up beside its seat, and out by as much as the edge recedes there
+    var lift = (m.labelH / 2) * sin * sin;
+    keys.forEach(function (key, i) {
+      // One or two seats are centred on the bench
+      var slot =
+        (side < 0 ? i : keys.length - 1 - i) + (n - keys.length) / 2;
+      var x = first - slot * m.benchStep * cos,
+        y = y0 + slot * m.benchStep * sin;
+      var top = y + m.benchHalf * cos - lift;
+      var dot = addSeat(key, side * x, y, cls);
+      addLabel(
+        key,
+        side,
+        x + m.benchHalf * sin + (lift * cos) / sin + m.gap,
+        top,
+        dot,
+      );
+      bottom = Math.max(bottom, top + m.labelH);
+    });
+    bottom = Math.max(
+      bottom,
+      y0 + (n - 0.5) * m.benchStep * sin + m.benchHalf * cos,
+    );
   }
-  var a = rect(from),
-    b = rect(to);
-  var dx = b.x - a.x,
-    dy = b.y - a.y,
-    d = Math.sqrt(dx * dx + dy * dy) || 1,
-    bend = Math.min(30, d * 0.14);
-  var c = {
-    x: (a.x + b.x) / 2 - (dy / d) * bend,
-    y: (a.y + b.y) / 2 + (dx / d) * bend,
-  };
-  var p0 = edge(a, c),
-    p1 = edge(b, c);
-  var svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("class", "namenarrow");
-  svg.setAttribute("aria-hidden", "true");
-  var line = document.createElementNS(NS, "path");
-  line.setAttribute(
-    "d",
-    "M" + p0.x + "," + p0.y + " Q" + c.x + "," + c.y + " " + p1.x + "," + p1.y,
-  );
-  svg.appendChild(line);
-  // Arrowhead along the curve's end tangent (control point to end point)
-  var tx = p1.x - c.x,
-    ty = p1.y - c.y,
-    tl = Math.sqrt(tx * tx + ty * ty) || 1;
-  tx /= tl;
-  ty /= tl;
-  var head = document.createElementNS(NS, "path");
-  head.setAttribute(
-    "d",
-    "M" +
-      p1.x +
-      "," +
-      p1.y +
-      " L" +
-      (p1.x - tx * 9 - ty * 4.5) +
-      "," +
-      (p1.y - ty * 9 + tx * 4.5) +
-      " L" +
-      (p1.x - tx * 9 + ty * 4.5) +
-      "," +
-      (p1.y - ty * 9 - tx * 4.5) +
-      " Z",
-  );
-  head.setAttribute("class", "namenarrowhead");
-  svg.appendChild(head);
-  return svg;
+  function addHead(side, cls, text, buttons) {
+    var head = el("div", "benchhead " + cls);
+    head.appendChild(el("div", "namensidehead", text));
+    if (ME.is_chair) {
+      var group = el("div", "benchbtns");
+      buttons.forEach(function (x) {
+        var b = el("button", "benchbtn", x.label);
+        b.type = "button";
+        if (wide) b.tabIndex = -1;
+        b.title = x.tip;
+        b.setAttribute("aria-label", x.tip);
+        b.disabled = !!x.disabled;
+        b.addEventListener("click", x.onClick);
+        group.appendChild(b);
+      });
+      head.appendChild(group);
+    }
+    stage.appendChild(placeBeside(head, side, m.headX, y0 - m.headUp));
+  }
+  var free = activeSpeakerIndices().filter(function (s) {
+    return teamOf(s) === null;
+  });
+  addBench(free, -1, "team-free");
+  addHead(-1, "team-free", i18n("team.free"), [
+    {
+      label: "−",
+      tip: i18n("names.fewerFree"),
+      disabled: freeSpeakerCount <= 0,
+      onClick: function () {
+        setFreeSpeakerCount(freeSpeakerCount - 1);
+      },
+    },
+    {
+      label: "+",
+      tip: i18n("names.moreFree"),
+      disabled: freeSpeakerCount >= MAX_FREE_SPEAKERS,
+      onClick: function () {
+        setFreeSpeakerCount(freeSpeakerCount + 1);
+      },
+    },
+  ]);
+  addBench(namenJudgeIds(), 1, "jury");
+  addHead(1, "jury", i18n("common.jury"), [
+    {
+      label: i18n("names.addOffline"),
+      tip: i18n("offline.addTip"),
+      onClick: function () {
+        focusNameField(OFFLINE_ID_PREFIX + addOfflineJudge(""));
+      },
+    },
+  ]);
+
+  bottom = Math.ceil(bottom + 16);
+  stage.style.height = bottom + "px";
+  if (menuSeat) {
+    var menu = el("div", "namenmenu");
+    menu.appendChild(el("div", "namenmenuhead", judgeSeatName(namenMenu)));
+    addJudgeActions(menu, namenMenu);
+    menu.style.left = "calc(50% + " + (menuSeat.x - 150) + "px)";
+    menu.style.bottom = bottom - menuSeat.y + m.dot / 2 + 10 + "px";
+    stage.appendChild(menu);
+  }
+  activeSpeakerIndices()
+    .concat(namenJudgeIds())
+    .forEach(function (key) {
+      fillSeat(stage, key);
+    });
+  return stage;
 }
 
 // Maps OpenTab's ballot.speeches[] onto SPEAKERS indices; returns {s: speech}

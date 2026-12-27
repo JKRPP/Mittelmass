@@ -642,9 +642,7 @@ body {
 .teampointssec.team-gov,
 .blatthead.team-gov,
 .notescol.team-gov,
-.roomtable.team-gov,
-.namecard.team-gov,
-.namenside.team-gov,
+.namenstage .team-gov,
 .dashnav.team-gov {
   --team-accent: var(--team-gov);
   --team-on: #ffffff;
@@ -654,9 +652,7 @@ body {
 .teampointssec.team-opp,
 .blatthead.team-opp,
 .notescol.team-opp,
-.roomtable.team-opp,
-.namecard.team-opp,
-.namenside.team-opp,
+.namenstage .team-opp,
 .dashnav.team-opp {
   --team-accent: var(--team-opp);
   --team-on: #ffffff;
@@ -664,9 +660,7 @@ body {
 #v-sheet .card.team-free,
 #v-team .card.team-free,
 .blatthead.team-free,
-.roomtable.team-free,
-.namecard.team-free,
-.namenside.team-free,
+.namenstage .team-free,
 .dashnav.team-free {
   --team-accent: var(--team-free);
   --team-on: #ffffff;
@@ -3052,8 +3046,8 @@ body.blattresizing .blattcol {
   display: none;
 }
 .roomview {
-  padding: 20px 28px 40px;
-  max-width: 900px;
+  padding: 20px 12px 40px;
+  max-width: 984px;
   margin: 0 auto;
 }
 .roomview > .sub {
@@ -3064,248 +3058,298 @@ body.blattresizing .blattcol {
 .roomview > .roomtitle {
   margin-bottom: 28px;
 }
-/* Room plan: teams facing each other, Fraktionsfrei and Jury below; positioned for the focus arrow */
-.roomstage {
+/* Room plan: facing team tables, Fraktionsfrei and Jury on angled benches; namenStage() positions everything from the middle */
+.namenstage {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-areas: "gov opp" "free free" "jury jury";
-  column-gap: 110px;
-  row-gap: 30px;
-  max-width: 780px;
+  max-width: 960px;
   margin: 0 auto;
 }
-.namenside {
+.namenstage > * {
+  position: absolute;
+}
+.seattable {
+  border: 1px solid var(--team-accent, var(--ink-2));
+}
+.seatdot {
+  --seat: var(--team-accent, var(--ink-2));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 2px solid var(--seat);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
+button.seatdot {
+  cursor: pointer;
+}
+.seatwide .seatdot {
+  width: 46px;
+  height: 46px;
+  font-size: 16px;
+}
+/* Seats without a name stay unfilled, and trainees' too, as their scores don't count */
+.seatdot.filled {
+  background: var(--seat);
+  color: var(--team-on, var(--paper));
+}
+/* White would be too faint on the yellow */
+.seatdot.team-free.filled {
+  color: #16171a;
+}
+.seatdot.is-focus {
+  box-shadow:
+    0 0 0 3px var(--paper),
+    0 0 0 5px var(--ink);
+}
+.seatlabel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  min-width: 0;
 }
-.namenside.gov {
-  grid-area: gov;
-}
-.namenside.opp {
-  grid-area: opp;
-}
-.namenside.free {
-  grid-area: free;
-  align-items: center;
-}
-/* Desktop: Jury as a third column beside the speakers, spanning the team and Fraktionsfrei rows */
-#v-namenroom .roomstage {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 260px;
-  grid-template-areas: "gov opp jury" "free free jury";
-  /* Same 14px as between the FFR cards (.namenfreerow) */
-  column-gap: 14px;
-  max-width: 1000px;
-}
-/* Tops up the 14px column gap so the Jury card keeps 48px from Opposition */
-#v-namenroom .roomstage > .jury {
-  margin-left: 34px;
-}
-/* Starts level with the first name cards: skips the side heading (13px at line-height 1.5) and the side's 14px gap */
-.roomstage > .jury {
-  grid-area: jury;
-  align-self: start;
-  width: 100%;
-  margin-top: calc(13px * 1.5 + 14px);
-}
-.namensidehead {
-  font-size: 13px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--team-accent);
-}
-.namenside.gov .namensidehead {
+.namenstage > .left {
   text-align: right;
 }
-.namenfreerow {
+.seatbody {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 14px;
-  width: 100%;
+  align-items: center;
+  gap: 6px;
 }
-.namenfreerow .namecard {
-  width: 220px;
+.left > .seatbody {
+  justify-content: flex-end;
 }
-.namenempty {
+.seatlabel.pickable {
+  cursor: pointer;
+}
+/* Three lines at most, so even the longest names never reach the next seat */
+.seatname,
+.seatname.juryname {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 18px;
+  color: var(--ink);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.seatname.long {
   font-size: 13px;
-  color: var(--ink-3);
+  line-height: 14px;
 }
-.namenside.free .freectrl {
-  margin-top: 0;
+.seatwide .seatname.long {
+  font-size: 15px;
+  line-height: 18px;
 }
-/* Name card: solid team band with the speech label over a frameless input */
-.namecard {
-  background: var(--card);
-  border: 1px solid var(--line);
-  transition: box-shadow 0.15s;
+/* Names stand on the page with a rule only while editing; field and copy share one grid cell */
+.wrapfield {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  border-bottom: 1px solid transparent;
 }
-.seat.namecard + .seat.namecard {
-  margin-top: 0;
+.wrapfield:focus-within {
+  border-color: var(--ink);
 }
-.seat.namecard .slbl {
+.wrapfield > * {
+  grid-area: 1 / 1;
+  width: 100%;
+  min-width: 0;
   margin: 0;
-  padding: 6px 12px;
-  font-size: 12.5px;
-  font-weight: 600;
-  background: var(--team-accent);
-  color: var(--team-on);
-}
-.namecard input[type="text"] {
+  /* Room for descenders, or a focused textarea scrolls by them */
+  padding: 0 0 3px;
   border: 0;
   background: transparent;
-  padding: 10px 12px;
-}
-/* OpenTab's dropdown in place of the name input */
-.namecard select {
-  display: block;
-  width: 100%;
-  padding: 10px 8px;
-  border: 0;
-  background: var(--card);
   color: var(--ink);
   font: inherit;
   font-size: 16px;
-  cursor: pointer;
+  line-height: 17px;
+  text-align: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-.namecard input[type="text"]:focus,
-.namecard select:focus {
+.wraptext {
+  min-height: 20px;
+  visibility: hidden;
+}
+.wrapfield > .wraptext.empty {
+  color: var(--ink-3);
+}
+.wrapfield textarea {
+  height: 100%;
+  resize: none;
+  overflow: hidden;
+}
+.wrapfield textarea:focus-visible {
   outline: 0;
 }
-.namecard.is-focus {
-  box-shadow: inset 3px 0 0 var(--team-accent);
+/* The dropdown itself is invisible over its text, as a closed one can't wrap */
+.wrapfield:has(select) .wraptext {
+  visibility: visible;
 }
-.namenside.gov .namecard .slbl,
-.namenside.gov .namecard input[type="text"] {
-  text-align: right;
+.wrapfield:has(select) .wraptext::after {
+  content: " \25BE";
+  line-height: 0;
+  color: var(--ink-3);
 }
-.namenside.gov .namecard select {
-  text-align-last: right;
-}
-.namenside.gov .namecard.is-focus {
-  box-shadow: inset -3px 0 0 var(--team-accent);
-}
-/* Mobile Namen: the same room plan at phone scale, FFRs as a two-column grid */
-#namenList .roomstage {
-  column-gap: 10px;
-  row-gap: 18px;
-}
-#namenList .namenside {
-  gap: 8px;
-}
-/* Below the speakers here, so no offset to level it with the name cards */
-#namenList .roomstage > .jury {
-  margin-top: 0;
-}
-#namenList .namensidehead {
-  font-size: 12px;
-}
-#namenList .namenfreerow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px;
-}
-#namenList .namenfreerow .namecard {
-  width: auto;
-}
-/* An odd last FFR spans both columns but keeps a single card's width, centred under the pair */
-#namenList .namenfreerow .namecard:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-  justify-self: center;
-  width: calc(50% - 4px);
-}
-/* No focus arrow on the narrow phone stage; the focused card's edge mark is enough */
-#namenList .namenarrow {
-  display: none;
-}
-#namenList .seat.namecard .slbl {
-  padding: 5px 10px;
-  font-size: 12px;
-}
-#namenList .namecard input[type="text"] {
-  padding: 9px 10px;
-}
-.namenarrow {
-  position: absolute;
-  inset: 0;
-  width: 100%;
+.wrapfield select {
   height: 100%;
-  overflow: visible;
-  pointer-events: none;
+  opacity: 0;
+  cursor: pointer;
 }
-.namenarrow path {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-.namenarrow .namenarrowhead {
-  fill: var(--ink);
-  stroke: none;
-}
-.roomtable {
-  width: 240px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 0px;
-  padding: 12px;
-}
-/* Table name as a solid team band; the Jury card falls back to inactive tab grey */
-.roomtable .tname {
-  margin: -12px -12px 10px;
-  padding: 8px 12px;
+.namensidehead {
   font-size: 15px;
   font-weight: 700;
-  letter-spacing: -0.01em;
-  background: var(
-    --team-accent,
-    color-mix(in srgb, var(--ink) 10%, var(--paper))
-  );
-  color: var(--team-on, var(--ink));
+  line-height: 22px;
+  white-space: nowrap;
+  color: var(--team-accent, var(--ink));
 }
-.seat + .seat {
-  margin-top: 8px;
+.seatwide .namensidehead {
+  font-size: 17px;
 }
-.seat .slbl {
-  font-size: 10.5px;
-  color: var(--ink-3);
-  margin-bottom: 3px;
+.teamhead {
+  width: calc(50% - 8px);
 }
-.juryrow {
+.seatwide .teamhead {
+  width: 200px;
+  text-align: center;
+}
+.teamname {
+  font-size: 16px;
+  line-height: 18px;
+  min-height: 34px;
+  display: grid;
+  align-content: center;
+  overflow-wrap: anywhere;
+}
+.seatwide .teamname {
+  font-size: 18px;
+}
+.benchhead {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--line);
+  gap: 5px;
+  height: 36px;
 }
-.juryrow:last-child {
-  border-bottom: 0;
+.benchbtns {
+  display: flex;
+  gap: inherit;
 }
-/* Footer of the Jury card, edge to edge like its head band; its top rule covers the last row's shorter one */
-.roomtable > .offlinejudgeadd {
-  display: block;
-  position: relative;
-  width: calc(100% + 24px);
-  margin: -1px -12px -12px;
-  padding: 10px 12px;
+/* Heading and buttons are centred together above the bench, in line with the team above */
+.seatwide .benchhead {
+  justify-content: center;
+  gap: 2px;
+  width: 200px;
+}
+/* The last button's empty padding doesn't count, or the text would sit too far left */
+.seatwide .benchbtns {
+  margin-right: -8px;
+}
+/* Quiet until pointed at, as they are rarely needed */
+.benchbtn {
+  height: 36px;
+  min-width: 36px;
+  padding: 0 8px;
   border: 0;
-  border-top: 1px solid var(--line);
-  background: var(--card);
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
 }
-.roomtable > .offlinejudgeadd:not(:last-child) {
-  margin-bottom: 0;
+.seatwide .benchbtn {
+  min-width: 28px;
+}
+.benchbtn:hover,
+.benchbtn:focus-visible {
+  color: var(--ink);
+}
+.benchbtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* A judge's actions, opened from the seat on desktop */
+.namenmenu {
+  z-index: 5;
+  width: 220px;
+  padding: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+.namenmenuhead {
+  font-size: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+/* Phones zoom into fields below 16px, so the field keeps that size and its copy shows smaller text until it is edited */
+.namenstage:not(.seatwide) .wrapfield:not(:focus-within) textarea {
+  opacity: 0;
+}
+.namenstage:not(.seatwide) .wrapfield:not(:focus-within) .wraptext {
+  visibility: visible;
+  padding-bottom: 0;
+  font-size: 15px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.namenstage:not(.seatwide) .wrapfield:not(:focus-within) .wraptext.long {
+  font-size: 13px;
+  line-height: 14px;
+}
+/* A long name covers its neighbours while it is edited */
+.seatlabel:focus-within {
+  z-index: 4;
+}
+.wrapfield:focus-within {
+  background: var(--paper);
+}
+@media (max-width: 389px) {
+  .namenstage:not(.seatwide) .namensidehead {
+    font-size: 13px;
+  }
+  .namenstage:not(.seatwide) .seatname:not(.long),
+  .namenstage:not(.seatwide) .wrapfield:not(:focus-within) .wraptext:not(.long) {
+    font-size: 14px;
+  }
+  .namenstage:not(.seatwide) .seatname.long,
+  .namenstage:not(.seatwide) .wrapfield:not(:focus-within) .wraptext.long {
+    font-size: 11px;
+    line-height: 11px;
+    -webkit-line-clamp: 4;
+  }
+  .namenstage:not(.seatwide) .benchhead {
+    gap: 3px;
+  }
+  .namenstage:not(.seatwide) .benchbtn {
+    min-width: 30px;
+    padding: 0 6px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 350px) {
+  .namenstage:not(.seatwide) .seatname:not(.long),
+  .namenstage:not(.seatwide) .wrapfield:not(:focus-within) .wraptext:not(.long) {
+    font-size: 13px;
+    line-height: 14px;
+  }
 }
 .handoverpick {
   display: block;
   width: 100%;
   margin-top: 8px;
   overflow-wrap: anywhere;
-}
-.roomtable > .offlinejudgeadd:hover {
-  background: color-mix(in srgb, var(--ink) 5%, var(--paper));
 }
 .juryname {
   flex: 1;

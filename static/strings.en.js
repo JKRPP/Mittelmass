@@ -272,8 +272,9 @@ var STRINGS_EN = {
 
   // Names view
   "names.enter": "Enter name",
-  "names.noFree": "No non-aligned speeches in this round.",
-  "names.freeSlot": "Speech {n}",
+  "names.fewerFree": "One non-aligned speech fewer",
+  "names.moreFree": "One more non-aligned speech",
+  "names.addOffline": "+ Offline",
   "names.localNote":
     "Names are optional and don't get synced between adjudicators.",
 
@@ -320,7 +321,6 @@ var STRINGS_EN = {
   "offline.judgeShort": "Offline adjudicator",
   "offline.numbered": "Offline {n}",
   "offline.add": "+ Offline adjudicator",
-  "offline.addLong": "+ Add offline adjudicator",
   "offline.addTip": "Add offline adjudicator",
   "offline.addAnotherTip": "Add another offline adjudicator",
   "offline.confirmRemove":

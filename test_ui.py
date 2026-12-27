@@ -619,6 +619,78 @@ async def sharing(w):
 
 
 @topic
+async def names(w):
+    chair, wing, _, wing_id = await w.chair_and_wing()
+    await chair.ev("setDashboardView('namen');render()")
+    root = "document.querySelector('#v-namenroom')"
+    await chair.ev("focusNameField(0)")
+    for name in ("Ann", "Ben"):
+        await chair.type(name)
+        await chair.press("Enter")
+    x = await chair.ev("[getName(0),getName(1),document.activeElement.closest('.namecard').getAttribute('data-s')," + root + ".querySelectorAll('button.seatdot.filled:not(.jury)').length]")
+    await w.check("Enter follows the speaking order and named seats fill", x == ["Ann", "Ben", "2", 2], x)
+    more = root + ".querySelectorAll('.benchhead.team-free .benchbtn')"
+    await chair.ev(more + "[1].click()")
+    await w.check("one more free speech reaches the wing", await wing.until("freeSpeakerCount===4") and await chair.ev(root + ".querySelectorAll('.seatdot.team-free').length===4"))
+    long = "activeSpeakerIndices().forEach(function(s){setName(s,'Maximiliane Hohenstein-Wiedenbrück')});"
+    await chair.ev("setFreeSpeakerCount(10);" + long + "for(var i=0;i<3;i++)addOfflineJudge('Judge '+i);render()")
+    apart = """(function(root){var r=[].map.call(root.querySelectorAll('.seatlabel .wrapfield, .seatlabel .seatname'),function(e){return e.getBoundingClientRect()}),box=root.querySelector('.namenstage').getBoundingClientRect();
+      return r.every(function(a,i){return a.left>=box.left-1&&a.right<=box.right+1&&r.every(function(b,j){return i===j||a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1})})})(%s)"""
+    await w.check("a full room fits without overlapping names", await chair.ev(apart % root))
+    whole = """[].every.call(%s.querySelectorAll('.seatname, .seatwide .wrapfield textarea, .wraptext'),function(e){return e.scrollHeight-e.clientHeight<(e.tagName==='TEXTAREA'?1:6)&&e.scrollWidth<=e.clientWidth+1})"""
+    await w.check("long names wrap instead of being cut off", await chair.ev(whole % root))
+    await chair.size(1024, 800)
+    await w.check("also on the narrowest desktop", await chair.ev("render()," + apart % root))
+    await chair.size(1400, 900)
+    dot = root + ".querySelector('button.seatdot[data-s=\"'+$id+'\"]')"
+    await chair.ev(dot + ".click()", id=wing_id)
+    await w.check("a judge's seat opens a menu", await chair.ev("!!document.querySelector('.namenmenu')"))
+    await chair.ev("focusNameField(2)")
+    await w.check("which closes once a name is edited", await chair.ev("!document.querySelector('.namenmenu')"))
+    await chair.ev("document.activeElement.blur();" + dot + ".click();document.querySelector('.namenmenu button').click();" + CONFIRM, id=wing_id)
+    await w.check("and makes a wing a trainee", await chair.ev("isTraineeId($id) && !" + dot + ".classList.contains('filled')", id=wing_id))
+    count = await chair.ev("Object.keys(offlineJudges).length")
+    await chair.ev(root + ".querySelector('.benchhead.jury .benchbtn').click()")
+    await chair.type("Off")
+    x = await chair.ev("document.activeElement.blur(),[Object.keys(offlineJudges).length,Object.keys(offlineJudges).filter(function(id){return offlineJudges[id].name==='Off'}).length,effectiveDashboardView()]")
+    await w.check("a new offline judge is named at the table", x == [count + 1, 1, "namen"], x)
+
+    plan = "document.querySelector('#namenList')"
+    for width in (390, 360, 320):
+        await chair.size(width, 760, True)
+        await chair.ev("showView('namen');render()")
+        # 320px phones may still shorten the longest names in a full room
+        if width >= 360:
+            await w.check(f"with long names in full at {width}px", await chair.ev(whole % plan))
+        x = await chair.ev("[" + apart % plan + ",document.documentElement.scrollWidth]")
+        await w.check(f"the plan fits a {width}px phone", x == [True, width], x)
+    await chair.ev("setName(3,'');render()")
+    await chair.ev(plan + ".querySelector('.seatdot[data-s=\"3\"]').click()")
+    await chair.type("Cem")
+    x = await chair.ev("[getName(3)," + plan + ".querySelector('.seatlabel[data-s=\"3\"] .wraptext').textContent]")
+    await w.check("a tapped seat takes the name right away", x == ["Cem", "Cem"], x)
+    await chair.press("Enter")
+    x = await chair.ev("document.activeElement.closest('.namecard').getAttribute('data-s')")
+    await w.check("Enter goes on to the next seat", x == "4", x)
+    x = await chair.ev("getComputedStyle(document.activeElement).fontSize")
+    await w.check("a field is large enough that phones don't zoom in", x == "16px", x)
+    await chair.ev(plan + ".querySelector('.seatlabel[data-s=\"'+$id+'\"]').click()", id=wing_id)
+    x = await chair.ev("(function(){var m=document.querySelector('#namenList .namenmenu').getBoundingClientRect();return [m.left>=0,m.right<=innerWidth,m.top>=0]})()")
+    await w.check("a judge's name opens the menu on the phone too", x == [True] * 3, x)
+    await chair.ev("document.querySelector('#namenTitle').click()")
+    await w.check("a tap elsewhere closes it", await chair.ev("!document.querySelector('.namenmenu')"))
+    size = "document.querySelector('#namenList .seattable.team-free').offsetWidth"
+    x = [await chair.ev("setFreeSpeakerCount(%d)," % n + size) for n in (0, 1, 3, 4)]
+    await w.check("a bench is never shorter than for three", x[0] == x[1] == x[2] < x[3], x)
+    off = """(function(){function mid(e){var r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}
+      var t=mid(document.querySelector('#namenList .seattable.team-free')),d=[].map.call(document.querySelectorAll('#namenList .seatdot.team-free'),mid);
+      return [0,1].map(function(k){return Math.abs(d.reduce(function(a,m){return a+m[k]},0)/d.length-t[k])<1})})()"""
+    x = [await chair.ev("setFreeSpeakerCount(%d)," % n + off) for n in (1, 2, 3)]
+    await w.check("one or two seats are centred on it", x == [[True, True]] * 3, x)
+    await w.check("no team names without OpenTab", await chair.ev("!document.querySelector('.teamname')"))
+
+
+@topic
 async def handover(w):
     chair, wing, code, wing_id = await w.chair_and_wing()
     chair_id = await chair.ev("ME.judge_id")
@@ -627,31 +699,35 @@ async def handover(w):
     await wing.ev("write('s0','spr',8)")
     await chair.wait(SYNCED + " && " + held + "===1", id=wing_id)
     await chair.ev("setDashboardView('namen');render()")
-    button = "[].filter.call(document.querySelectorAll('#v-namenroom .jury button'),function(b){return b.textContent===i18n('jury.handOver')})"
-    await w.check("only the chair gets the button", await chair.ev(button + ".length===1") and await wing.ev(button + ".length===0"))
+    seat = "document.querySelector('#v-namenroom button.seatdot[data-s=\"'+$id+'\"]')"
+    await w.check("only the chair can pick a judge's seat", await chair.ev("!!" + seat, id=wing_id) and await wing.ev("!" + seat, id=chair_id))
     names = "[].map.call(document.querySelectorAll('#v-namenroom .juryname'),function(e){return e.textContent})"
     x = await chair.ev(names)
     await w.check("the jury card marks the chair with ©", x == ["Chair ©", "Wing"], x)
     x = await chair.ev("[nameWithStatus('A',['Offline','Trainee']),nameWithStatus('A',['',false])]")
     await w.check("several statuses share the parentheses", x == ["A (Offline, Trainee)", "A"], x)
-    hand_over = button + "[0].click();document.querySelector('#handOverModal .handoverpick').click();" + CONFIRM
+    pick = seat + ".click();[].filter.call(document.querySelectorAll('.namenmenu button'),function(b){return b.textContent===i18n('jury.handOver')})[0].click();"
+    await chair.ev(pick.replace("$id", "ME.judge_id"))
+    await w.check("the chair's own seat offers the wings to choose from", await chair.ev("document.querySelectorAll('#handOverModal .handoverpick').length===1"))
+    await chair.ev("closeModal('handOverModal')")
+    hand_over = pick + CONFIRM
 
     await chair.intercept()
     await chair.fail("/free_speakers")
     await chair.ev(FREE_SPEAKERS, n="5")
-    await chair.ev(hand_over)
+    await chair.ev(hand_over, id=wing_id)
     await w.check("refused while changes are unsent", await chair.ev(INFO + ".indexOf(i18n('jury.handOverFailed'))!==-1 && ME.is_chair"))
     await chair.ev("closeModal('infoModal')")
     await chair.heal()
     await chair.wait(SYNCED)
 
-    await chair.ev(hand_over)
+    await chair.ev(hand_over, id=wing_id)
     await w.check("the wing becomes chair and is told", await wing.until("ME.is_chair && " + INFO + ".indexOf(i18n('jury.nowChairNotice'))!==-1"))
     await w.check("the new chair gets all scores", await wing.until(held + "===1", id=chair_id))
-    await w.check("and the button", await wing.until(button + ".length===1"))
+    await w.check("and can pick the old one", await wing.until("!!" + seat, id=chair_id))
     await w.check("the old chair is a wing without foreign scores", await chair.until("!ME.is_chair && " + held + "===0", id=wing_id))
     await w.check("but keeps their own", await chair.ev("remote[ME.judge_id]['s0|spr']===9"))
-    await w.check("and loses the button", await chair.until(button + ".length===0"))
+    await w.check("and can't pick judges any more", await chair.until("!" + seat, id=wing_id))
     stored = "LS.get('opd.session.'+ME.code).is_chair"
     await w.check("both roles are stored for a reload", [await chair.ev(stored), await wing.ev(stored)] == [False, True])
     await wing.ev("closeModal('infoModal')")
@@ -840,12 +916,14 @@ async def opentab(w):
     await chair.ev(load + refresh, a="Ada", b="Bo")
     await w.check("a reload brings changed ones", await chair.until("getName(5)==='Bo'"))
     await chair.ev("setDashboardView('namen');render()")
-    x = await chair.ev("[4,5].map(function(s){return document.querySelector('#v-namenroom .namecard[data-s=\"'+s+'\"] input').value})")
+    x = await chair.ev("[4,5].map(function(s){return document.querySelector('#v-namenroom .namecard[data-s=\"'+s+'\"] textarea').value})")
     await w.check("the Namen tab shows them", x == ["Ada", "Bo"], x)
-    boxes = "[0,2,15,1].map(function(s){var e=document.querySelector($root+' .namecard[data-s=\"'+s+'\"]').querySelector('input,select');return [e.tagName,e.value]})"
+    x = await chair.ev("[].map.call(document.querySelectorAll('#v-namenroom .teamname'),function(e){return e.textContent})")
+    await w.check("with the team names", x == ["G", "O"], x)
+    boxes = "[0,2,15,1].map(function(s){var e=document.querySelector($root+' .namecard[data-s=\"'+s+'\"]').querySelector('textarea,select');return [e.tagName,e.value]})"
     await chair.ev("otState.teamSpeakerUuid={};render();window.__name=function(root,s,v){var e=document.querySelector(root+' .namecard[data-s=\"'+s+'\"] select');e.focus();e.value=v;e.dispatchEvent(new Event('change'))};0")
     x = await chair.ev(boxes, root="#v-namenroom")
-    await w.check("it has dropdowns for team speeches, unless the ballot has no members", [b[0] for b in x] == ["SELECT"] * 3 + ["INPUT"] and x[0][1] == "", x)
+    await w.check("it has dropdowns for team speeches, unless the ballot has no members", [b[0] for b in x] == ["SELECT"] * 3 + ["TEXTAREA"] and x[0][1] == "", x)
     await chair.ev("__name('#v-namenroom',0,'m');__name('#v-namenroom',2,'n')")
     x = [await chair.ev(boxes, root="#v-namenroom"), await chair.ev("[otState.teamSpeakerUuid[15],getName(15)]")]
     await w.check("they follow the same rules", [b[1] for b in x[0][:3]] == ["m", "n", "p"] and x[1] == ["p", "P"], x)
@@ -855,8 +933,9 @@ async def opentab(w):
     await chair.ev("document.activeElement.blur()")
     await chair.size(400, 800, True)
     await chair.ev("showView('namen');render();__name('#namenList',0,'p')")
-    x = [(await chair.ev(boxes, root="#namenList"))[:3], await chair.ev("document.documentElement.scrollWidth")]
-    await w.check("the phone has them too", [b[1] for b in x[0]] == ["p", "n", "m"] and x[1] <= 400, x)
+    seats = "[0,2,15].map(function(s){return document.querySelector('#namenList .seatlabel[data-s=\"'+s+'\"] .wraptext').textContent})"
+    x = [await chair.ev(seats), await chair.ev("document.documentElement.scrollWidth")]
+    await w.check("the phone has them too", x[0] == ["P", "N", "M"] and x[1] <= 400, x)
     await chair.ev("document.activeElement.blur()")
     await chair.size(1400, 900)
     await wing.ev("otState.ballot=$ballot;setDashboardView('namen');render()", ballot=await chair.ev("otState.ballot"))

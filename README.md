@@ -55,10 +55,12 @@ Mobile users get a fast number-entry layout for rapid entry and comparisson
 of scores. Everyone has the tabs Namen, Reden, Team and Übersicht; the others
 depend on the judge's role and the room:
 
-- **Namen**: Entry of individual speaker names for better tracking in scoring
-and discussions. Never shared with the server, only stored locally. Also lists
-the jury, where chairs can add offline judges or hand the chair role over to a wing
-(**Chair übergeben**, also in the Chair tab under Jury).
+- **Namen**: A plan of the room with both teams, the free speakers and the jury at their
+tables. Names are entered right next to their seat, and enter goes on in speaking order.
+Names of speakers are never shared with the server, only
+stored locally. Team names appear once OpenTab is connected. Chairs can change the number of free speeches, add offline judges, and tap a
+judge's seat to make them a trainee or hand the chair role over (**Chair wechseln**, also in the
+Chair tab under Jury).
 
 - **Reden**: Entry of individual speakers points using a school-grade layouted
 number pad. Chairs can give deductions via buttons only available to them.
@@ -105,7 +107,7 @@ to a visible tab directly, `pgup` / `pgdown` cycles to the previous/next one.
 Dashboard and Offline-Jurierende only appear when they are available to the
 judge:
 
-- **Namen**: A menu to enter speaker names. Speaker names are never stored
+- **Namen**: The same room plan as on mobile. Speaker names are never stored
 or synced to the server and are only displayed to the user themselves for
 tracking purposes. Once the room is connected to Opentab, the chair picks the speakers of team speeches
 from the same dropdowns as in the Opentab tab, also on mobile.
