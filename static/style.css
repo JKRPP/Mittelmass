@@ -311,6 +311,10 @@ body {
 #app.dashboard-mode .timerwidget:not(.idle) {
   margin-bottom: -1px;
 }
+/* Above a team band it stops at the rule instead, or its light background would stick into the colour */
+#app.dashboard-mode .bar:has(.dashnav[class*="team-"]) .timerwidget:not(.idle) {
+  margin-bottom: 0;
+}
 #app.dashboard-mode .timerwidget .tabicon {
   display: block;
   flex: 0 0 auto;

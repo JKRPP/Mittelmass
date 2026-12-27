@@ -515,6 +515,15 @@ async def timer_sequence(w):
     x = await chair.ev("[document.querySelector('#timerModal select').value,!!document.getElementById('timerNext')]")
     await w.check("an unknown position offers no next speech", x == ["", False], x)
 
+    await chair.ev("startTimer('s0')")
+    overlap = (
+        "['namen','schnell','blatt','teampoints','notes'].map(function(v){setDashboardView(v);render();"
+        "var b=document.querySelector('.bar').getBoundingClientRect(),t=timerWidgetParts.host.getBoundingClientRect();"
+        "return Math.round(b.bottom-t.bottom)})"
+    )
+    x = await chair.ev(overlap)
+    await w.check("a running timer joins the view below but stays out of a team band", x == [0, 0, 1, 1, 1], x)
+
     phone = await w.page(360, 780, True)
     await phone.open("/", LOBBY)
     await phone.ev(OFFLINE_ROOM + "startTimer('s4')")
