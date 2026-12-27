@@ -282,7 +282,6 @@ var STRINGS_DE = {
   "names.enter": "Name eingeben",
   "names.fewerFree": "Eine fraktionsfreie Rede weniger",
   "names.moreFree": "Eine fraktionsfreie Rede mehr",
-  "names.addOffline": "+ Offline",
   "names.localNote":
     "Namen sind optional, werden nur lokal gespeichert und nicht synchronisiert.",
 

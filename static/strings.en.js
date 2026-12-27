@@ -274,7 +274,6 @@ var STRINGS_EN = {
   "names.enter": "Enter name",
   "names.fewerFree": "One non-aligned speech fewer",
   "names.moreFree": "One more non-aligned speech",
-  "names.addOffline": "+ Offline",
   "names.localNote":
     "Names are optional and don't get synced between adjudicators.",
 

@@ -623,6 +623,10 @@ async def names(w):
     chair, wing, _, wing_id = await w.chair_and_wing()
     await chair.ev("setDashboardView('namen');render()")
     root = "document.querySelector('#v-namenroom')"
+    drawn = "[].map.call(" + root + ".querySelectorAll('.seatdot .tabicon'),function(i){return i.firstElementChild.getAttribute('d')})"
+    x = await chair.ev("(function(d){return [d.length,d.filter(function(p,i){return p&&d.indexOf(p)===i}).length]})(" + drawn + ")")
+    await w.check("every seat of a small room has its own drawn circle", x[0] == x[1] > 6, x)
+    await w.check("the bench buttons show drawn signs", await chair.ev(root + ".querySelectorAll('.benchbtn .tabicon path').length===3 && !" + root + ".querySelector('.tabiconph')"))
     await chair.ev("focusNameField(0)")
     for name in ("Ann", "Ben"):
         await chair.type(name)

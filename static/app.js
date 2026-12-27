@@ -8105,6 +8105,15 @@ var NAMEN_NARROW = {
   headX: 8,
   headUp: 68,
 };
+// Hand-drawn circle of a seat, with a larger copy as its focus ring; there are 12 drawings
+function seatCircle(n) {
+  var icon = tabIcon("circle" + ((n % 12) + 1));
+  var ring = icon.querySelector("path").cloneNode(true);
+  ring.setAttribute("class", "ring");
+  ring.setAttribute("transform", "translate(-2.6 -2.6) scale(1.26)");
+  icon.appendChild(ring);
+  return icon;
+}
 // Places e beside the middle: edge is the distance of its inner side, on the left for side -1
 function placeBeside(e, side, edge, top) {
   e.classList.add(side < 0 ? "left" : "right");
@@ -8127,19 +8136,21 @@ function namenStage(wide) {
     if (turn) t.style.transform = "rotate(" + turn + "rad)";
     stage.appendChild(t);
   }
-  function addSeat(key, x, y, cls) {
+  function addSeat(key, x, y, cls, circle) {
     var judge = typeof key === "string";
     // Wings can't change judges, so those seats only show who sits there
     var dot = el(judge && !ME.is_chair ? "span" : "button", "seatdot " + cls);
-    if (judge)
-      dot.textContent = (
-        isTraineeId(key)
-          ? i18n("role.trainee")
-          : !isOfflineId(key) && peers[key].is_chair
-            ? i18n("role.chair")
-            : i18n("role.wing")
-      ).charAt(0);
-    else dot.textContent = String(activeOrdinal(key));
+    var mark = judge
+      ? (
+          isTraineeId(key)
+            ? i18n("role.trainee")
+            : !isOfflineId(key) && peers[key].is_chair
+              ? i18n("role.chair")
+              : i18n("role.wing")
+        ).charAt(0)
+      : String(activeOrdinal(key));
+    dot.appendChild(seatCircle(circle));
+    dot.appendChild(el("span", "seatmark", mark));
     dot.setAttribute("data-s", key);
     dot.style.left = "calc(50% + " + (x - m.dot / 2) + "px)";
     dot.style.top = y - m.dot / 2 + "px";
@@ -8222,7 +8233,7 @@ function namenStage(wide) {
     addTable(side * m.teamX, top + teamLen / 2, m.teamHalf * 2, teamLen, 0, cls);
     speakersOfTeam(t).forEach(function (s, i) {
       var y = top + m.teamStep * (i + 0.5);
-      var dot = addSeat(s, side * m.teamX, y, cls);
+      var dot = addSeat(s, side * m.teamX, y, cls, t * 3 + i);
       addLabel(
         s,
         side,
@@ -8236,7 +8247,7 @@ function namenStage(wide) {
   var y0 = top + teamLen + m.benchTop;
   var bottom = y0;
   // Free speakers start at the outer end, the chair in the middle; a longer bench stands steeper, so its names keep their room
-  function addBench(keys, side, cls) {
+  function addBench(keys, side, cls, circle) {
     // Never shorter than for three, so small rooms keep the same picture
     var n = Math.max(keys.length, 3);
     var len = m.benchStep * n;
@@ -8265,7 +8276,7 @@ function namenStage(wide) {
       var x = first - slot * m.benchStep * cos,
         y = y0 + slot * m.benchStep * sin;
       var top = y + m.benchHalf * cos - lift;
-      var dot = addSeat(key, side * x, y, cls);
+      var dot = addSeat(key, side * x, y, cls, circle + i);
       addLabel(
         key,
         side,
@@ -8286,7 +8297,9 @@ function namenStage(wide) {
     if (ME.is_chair) {
       var group = el("div", "benchbtns");
       buttons.forEach(function (x) {
-        var b = el("button", "benchbtn", x.label);
+        var b = el("button", "benchbtn");
+        b.appendChild(tabIcon(x.icon));
+        if (x.label) b.appendChild(el("span", null, x.label));
         b.type = "button";
         if (wide) b.tabIndex = -1;
         b.title = x.tip;
@@ -8302,10 +8315,10 @@ function namenStage(wide) {
   var free = activeSpeakerIndices().filter(function (s) {
     return teamOf(s) === null;
   });
-  addBench(free, -1, "team-free");
+  addBench(free, -1, "team-free", 6);
   addHead(-1, "team-free", i18n("team.free"), [
     {
-      label: "−",
+      icon: "minus",
       tip: i18n("names.fewerFree"),
       disabled: freeSpeakerCount <= 0,
       onClick: function () {
@@ -8313,7 +8326,7 @@ function namenStage(wide) {
       },
     },
     {
-      label: "+",
+      icon: "plus",
       tip: i18n("names.moreFree"),
       disabled: freeSpeakerCount >= MAX_FREE_SPEAKERS,
       onClick: function () {
@@ -8321,10 +8334,11 @@ function namenStage(wide) {
       },
     },
   ]);
-  addBench(namenJudgeIds(), 1, "jury");
+  addBench(namenJudgeIds(), 1, "jury", 9);
   addHead(1, "jury", i18n("common.jury"), [
     {
-      label: i18n("names.addOffline"),
+      icon: "plus",
+      label: i18n("common.offline"),
       tip: i18n("offline.addTip"),
       onClick: function () {
         focusNameField(OFFLINE_ID_PREFIX + addOfflineJudge(""));

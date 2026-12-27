@@ -3078,14 +3078,38 @@ body.blattresizing .blattcol {
   width: 38px;
   height: 38px;
   padding: 0;
-  border: 2px solid var(--seat);
+  border: 0;
   border-radius: 50%;
-  background: var(--paper);
+  background: transparent;
   color: var(--ink);
   font: inherit;
   font-size: 15px;
   font-weight: 700;
   line-height: 1;
+}
+.seatdot .tabicon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  stroke: var(--seat);
+  stroke-width: 1;
+}
+.seatdot.filled .tabicon {
+  fill: var(--seat);
+}
+.seatmark {
+  position: relative;
+}
+.seatdot .ring {
+  display: none;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.8;
+}
+.seatdot.is-focus .ring {
+  display: inline;
 }
 button.seatdot {
   cursor: pointer;
@@ -3097,17 +3121,11 @@ button.seatdot {
 }
 /* Seats without a name stay unfilled, and trainees' too, as their scores don't count */
 .seatdot.filled {
-  background: var(--seat);
   color: var(--team-on, var(--paper));
 }
 /* White would be too faint on the yellow */
 .seatdot.team-free.filled {
   color: #16171a;
-}
-.seatdot.is-focus {
-  box-shadow:
-    0 0 0 3px var(--paper),
-    0 0 0 5px var(--ink);
 }
 .seatlabel {
   display: flex;
@@ -3255,6 +3273,10 @@ button.seatdot {
 }
 /* Quiet until pointed at, as they are rarely needed */
 .benchbtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   height: 36px;
   min-width: 36px;
   padding: 0 8px;
@@ -3265,6 +3287,12 @@ button.seatdot {
   font-size: 15px;
   white-space: nowrap;
   cursor: pointer;
+}
+.benchbtn .tabicon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.7;
 }
 .seatwide .benchbtn {
   min-width: 28px;
