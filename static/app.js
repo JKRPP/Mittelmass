@@ -7964,7 +7964,8 @@ function fillSeat(root, key) {
     root.querySelectorAll('.namenstage [data-s="' + key + '"]'),
     function (e) {
       if (e.classList.contains("seatdot")) {
-        e.classList.toggle("filled", judge ? !isTraineeId(key) : !!name);
+        e.classList.toggle("filled", judge || !!name);
+        e.classList.toggle("trainee", judge && !!isTraineeId(key));
         e.setAttribute("aria-label", judge ? name : speakerLabel(key));
       }
       var box = e.querySelector(".wrapfield");
@@ -8069,10 +8070,9 @@ function pickSeat(key) {
 // Room plan measures in px, x counted from the middle of the room; benches are the angled FFR and Jury tables
 var NAMEN_WIDE = {
   dot: 46,
-  top: 76,
-  teamNameH: 38,
   teamStep: 70,
   teamX: 105,
+  teamXNamed: 140,
   teamHalf: 40,
   gap: 12,
   labelH: 34,
@@ -8088,10 +8088,9 @@ var NAMEN_WIDE = {
 };
 var NAMEN_NARROW = {
   dot: 38,
-  top: 66,
-  teamNameH: 34,
   teamStep: 50,
   teamX: 34,
+  teamXNamed: 34,
   teamHalf: 26,
   gap: 7,
   labelH: 40,
@@ -8106,11 +8105,24 @@ var NAMEN_NARROW = {
   headUp: 68,
 };
 // Hand-drawn circle of a seat, with a larger copy as its focus ring; there are 12 drawings
-function seatCircle(n) {
+// Its eyes are placed as in handdrawn/Circle1Eyes.png and Circle2Eyes.png; look is the direction they look in, of length 1
+function seatCircle(n, look) {
   var icon = tabIcon("circle" + ((n % 12) + 1));
-  var ring = icon.querySelector("path").cloneNode(true);
+  var circle = icon.querySelector("path");
+  var eyes = circle.cloneNode(true),
+    x = 10 + look.x * 4.3,
+    y = 10 + look.y * 3.8,
+    // The eye further ahead is a little higher
+    tilt = (look.x < 0 ? 1 : -1) * (n % 2 ? 0.2 : 0.1);
+  eyes.setAttribute("class", "eyes");
+  eyes.setAttribute(
+    "d",
+    "M" + (x - 1.65) + " " + (y - tilt) + "h.01M" + (x + 1.65) + " " + (y + tilt) + "h.01",
+  );
+  icon.appendChild(eyes);
+  var ring = circle.cloneNode(true);
   ring.setAttribute("class", "ring");
-  ring.setAttribute("transform", "translate(-2.6 -2.6) scale(1.26)");
+  ring.setAttribute("transform", "translate(-2 -2) scale(1.2)");
   icon.appendChild(ring);
   return icon;
 }
@@ -8124,7 +8136,10 @@ function placeBeside(e, side, edge, top) {
 // Room plan of both Namen views: teams facing each other, Fraktionsfrei and Jury on angled benches below
 function namenStage(wide) {
   var m = wide ? NAMEN_WIDE : NAMEN_NARROW;
-  var stage = el("div", "namenstage" + (wide ? " seatwide" : ""));
+  var room = el("div", "namenstage" + (wide ? " seatwide" : ""));
+  // The headings are laid out above the plan, so long team names push the tables down
+  var heads = room.appendChild(el("div", "teamheads"));
+  var stage = room.appendChild(el("div", "seatplan"));
   var menuSeat = null;
 
   function addTable(x, y, width, height, turn, cls) {
@@ -8136,21 +8151,13 @@ function namenStage(wide) {
     if (turn) t.style.transform = "rotate(" + turn + "rad)";
     stage.appendChild(t);
   }
-  function addSeat(key, x, y, cls, circle) {
+  function addSeat(key, x, y, cls, circle, look) {
     var judge = typeof key === "string";
     // Wings can't change judges, so those seats only show who sits there
     var dot = el(judge && !ME.is_chair ? "span" : "button", "seatdot " + cls);
-    var mark = judge
-      ? (
-          isTraineeId(key)
-            ? i18n("role.trainee")
-            : !isOfflineId(key) && peers[key].is_chair
-              ? i18n("role.chair")
-              : i18n("role.wing")
-        ).charAt(0)
-      : String(activeOrdinal(key));
-    dot.appendChild(seatCircle(circle));
-    dot.appendChild(el("span", "seatmark", mark));
+    dot.appendChild(seatCircle(circle, look));
+    if (!judge)
+      dot.appendChild(el("span", "seatmark", String(activeOrdinal(key))));
     dot.setAttribute("data-s", key);
     dot.style.left = "calc(50% + " + (x - m.dot / 2) + "px)";
     dot.style.top = y - m.dot / 2 + "px";
@@ -8214,37 +8221,47 @@ function namenStage(wide) {
     stage.appendChild(placeBeside(label, side, edge, top));
   }
 
-  // Team names are only known from OpenTab's ballot; without them the tables move up
+  // Team names are only known from OpenTab's ballot; on desktop the tables move apart for them
   var ballot = otState.ballot;
-  var top = ballot ? m.top : m.top - m.teamNameH;
+  var teamX = ballot ? m.teamXNamed : m.teamX;
+  if (wide)
+    heads.style.gridTemplateColumns = "repeat(2, " + 2 * (teamX - m.headX) + "px)";
   var teamLen = m.teamStep * 3;
   TEAMS.forEach(function (team, t) {
     var side = t === 0 ? -1 : 1,
       cls = teamClass(t);
-    var head = el("div", "teamhead " + cls);
+    var head = el("div", "teamhead " + (side < 0 ? "left " : "right ") + cls);
     head.appendChild(el("div", "namensidehead", team));
     var entry = ballot && (t === 0 ? ballot.government : ballot.opposition);
     if (entry) {
-      var name = el("div", "teamname", entry.name);
+      // Zero-width spaces let "Redner:innen" wrap at the colon
+      var name = el(
+        "div",
+        "teamname",
+        entry.name.replace(/([:*_/-])(?=\S)/g, "$1\u200b"),
+      );
       name.title = entry.name;
       head.appendChild(name);
     }
-    stage.appendChild(placeBeside(head, side, m.headX, 0));
-    addTable(side * m.teamX, top + teamLen / 2, m.teamHalf * 2, teamLen, 0, cls);
+    heads.appendChild(head);
+    addTable(side * teamX, teamLen / 2, m.teamHalf * 2, teamLen, 0, cls);
     speakersOfTeam(t).forEach(function (s, i) {
-      var y = top + m.teamStep * (i + 0.5);
-      var dot = addSeat(s, side * m.teamX, y, cls, t * 3 + i);
+      var y = m.teamStep * (i + 0.5);
+      var dot = addSeat(s, side * teamX, y, cls, t * 3 + i, {
+        x: -side,
+        y: 0,
+      });
       addLabel(
         s,
         side,
-        m.teamX + m.teamHalf + m.gap,
+        teamX + m.teamHalf + m.gap,
         y - m.labelH / 2,
         dot,
       );
     });
   });
 
-  var y0 = top + teamLen + m.benchTop;
+  var y0 = teamLen + m.benchTop;
   var bottom = y0;
   // Free speakers start at the outer end, the chair in the middle; a longer bench stands steeper, so its names keep their room
   function addBench(keys, side, cls, circle) {
@@ -8276,7 +8293,10 @@ function namenStage(wide) {
       var x = first - slot * m.benchStep * cos,
         y = y0 + slot * m.benchStep * sin;
       var top = y + m.benchHalf * cos - lift;
-      var dot = addSeat(key, side * x, y, cls, circle + i);
+      var dot = addSeat(key, side * x, y, cls, circle + i, {
+        x: -side * sin,
+        y: -cos,
+      });
       addLabel(
         key,
         side,
@@ -8359,9 +8379,9 @@ function namenStage(wide) {
   activeSpeakerIndices()
     .concat(namenJudgeIds())
     .forEach(function (key) {
-      fillSeat(stage, key);
+      fillSeat(room, key);
     });
-  return stage;
+  return room;
 }
 
 // Maps OpenTab's ballot.speeches[] onto SPEAKERS indices; returns {s: speech}

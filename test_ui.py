@@ -633,6 +633,11 @@ async def names(w):
         await chair.press("Enter")
     x = await chair.ev("[getName(0),getName(1),document.activeElement.closest('.namecard').getAttribute('data-s')," + root + ".querySelectorAll('button.seatdot.filled:not(.jury)').length]")
     await w.check("Enter follows the speaking order and named seats fill", x == ["Ann", "Ben", "2", 2], x)
+    gaze = "(function(){function look(s){var d=" + root + ".querySelector('.seatdot[data-s=\"'+s+'\"]'),e=d.querySelector('.eyes'),r=e.getBoundingClientRect(),c=d.getBoundingClientRect();return r.width?Math.sign(r.left+r.width/2-c.left-c.width/2):0}return [look(0),look(1),look(2)]})()"
+    x = await chair.ev(gaze)
+    await w.check("the teams look at each other, empty seats have no eyes", x == [1, -1, 0], x)
+    x = await chair.ev("[0,2].map(function(s){return " + root + ".querySelector('.seatdot[data-s=\"'+s+'\"] .seatmark').offsetWidth>0})")
+    await w.check("only empty seats show their number", x == [False, True], x)
     more = root + ".querySelectorAll('.benchhead.team-free .benchbtn')"
     await chair.ev(more + "[1].click()")
     await w.check("one more free speech reaches the wing", await wing.until("freeSpeakerCount===4") and await chair.ev(root + ".querySelectorAll('.seatdot.team-free').length===4"))
@@ -652,7 +657,8 @@ async def names(w):
     await chair.ev("focusNameField(2)")
     await w.check("which closes once a name is edited", await chair.ev("!document.querySelector('.namenmenu')"))
     await chair.ev("document.activeElement.blur();" + dot + ".click();document.querySelector('.namenmenu button').click();" + CONFIRM, id=wing_id)
-    await w.check("and makes a wing a trainee", await chair.ev("isTraineeId($id) && !" + dot + ".classList.contains('filled')", id=wing_id))
+    await w.check("and makes a wing a trainee", await chair.ev("isTraineeId($id) && " + root + ".querySelector('.seatlabel[data-s=\"'+$id+'\"]').textContent.indexOf(i18n('role.trainee'))!==-1", id=wing_id))
+    await w.check("whose face is drawn fainter", await chair.ev(dot + ".classList.contains('trainee')", id=wing_id))
     count = await chair.ev("Object.keys(offlineJudges).length")
     await chair.ev(root + ".querySelector('.benchhead.jury .benchbtn').click()")
     await chair.type("Off")
@@ -924,6 +930,8 @@ async def opentab(w):
     await w.check("the Namen tab shows them", x == ["Ada", "Bo"], x)
     x = await chair.ev("[].map.call(document.querySelectorAll('#v-namenroom .teamname'),function(e){return e.textContent})")
     await w.check("with the team names", x == ["G", "O"], x)
+    x = await chair.ev("(function(){var g=otState.ballot.government,old=g.name,q=function(c){return document.querySelector('#v-namenroom '+c).getBoundingClientRect()};g.name='Ein sehr langer Teamname '.repeat(4);render();var r=[q('.teamname').height>60,q('.seattable').top-q('.teamname').bottom>=10];g.name=old;render();return r})()")
+    await w.check("a long one pushes the tables down", x == [True, True], x)
     boxes = "[0,2,15,1].map(function(s){var e=document.querySelector($root+' .namecard[data-s=\"'+s+'\"]').querySelector('textarea,select');return [e.tagName,e.value]})"
     await chair.ev("otState.teamSpeakerUuid={};render();window.__name=function(root,s,v){var e=document.querySelector(root+' .namecard[data-s=\"'+s+'\"] select');e.focus();e.value=v;e.dispatchEvent(new Event('change'))};0")
     x = await chair.ev(boxes, root="#v-namenroom")

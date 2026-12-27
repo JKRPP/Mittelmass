@@ -3060,11 +3060,13 @@ body.blattresizing .blattcol {
 }
 /* Room plan: facing team tables, Fraktionsfrei and Jury on angled benches; namenStage() positions everything from the middle */
 .namenstage {
-  position: relative;
   max-width: 960px;
   margin: 0 auto;
 }
-.namenstage > * {
+.seatplan {
+  position: relative;
+}
+.seatplan > * {
   position: absolute;
 }
 .seattable {
@@ -3096,11 +3098,19 @@ body.blattresizing .blattcol {
   stroke: var(--seat);
   stroke-width: 1;
 }
-.seatdot.filled .tabicon {
-  fill: var(--seat);
-}
 .seatmark {
   position: relative;
+}
+/* A taken seat turns into a head instead of its number */
+.seatdot .eyes {
+  display: none;
+  stroke-width: 1.7;
+}
+.seatdot.filled .eyes {
+  display: inline;
+}
+.seatdot.filled .seatmark {
+  display: none;
 }
 .seatdot .ring {
   display: none;
@@ -3111,6 +3121,10 @@ body.blattresizing .blattcol {
 .seatdot.is-focus .ring {
   display: inline;
 }
+/* Fainter, as trainees' scores don't count */
+.seatdot.trainee {
+  --seat: var(--ink-3);
+}
 button.seatdot {
   cursor: pointer;
 }
@@ -3119,19 +3133,11 @@ button.seatdot {
   height: 46px;
   font-size: 16px;
 }
-/* Seats without a name stay unfilled, and trainees' too, as their scores don't count */
-.seatdot.filled {
-  color: var(--team-on, var(--paper));
-}
-/* White would be too faint on the yellow */
-.seatdot.team-free.filled {
-  color: #16171a;
-}
 .seatlabel {
   display: flex;
   flex-direction: column;
 }
-.namenstage > .left {
+.namenstage .left {
   text-align: right;
 }
 .seatbody {
@@ -3233,23 +3239,33 @@ button.seatdot {
 .seatwide .namensidehead {
   font-size: 17px;
 }
+.teamheads {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+.seatwide .teamheads {
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
 .teamhead {
-  width: calc(50% - 8px);
+  min-width: 0;
 }
 .seatwide .teamhead {
-  width: 200px;
   text-align: center;
 }
 .teamname {
+  margin-top: 4px;
   font-size: 16px;
-  line-height: 18px;
-  min-height: 34px;
-  display: grid;
-  align-content: center;
+  line-height: 19px;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .seatwide .teamname {
   font-size: 18px;
+  line-height: 22px;
 }
 .benchhead {
   display: flex;
