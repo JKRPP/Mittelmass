@@ -2538,6 +2538,8 @@ function handleRestored() {
 }
 
 function resetRoomState() {
+  // Leaving goes through the settings, so rejoining would nearly always land there; reloads still do
+  if (dashboardView === "settings") setDashboardView("namen");
   if (ws) {
     try {
       ws.close();

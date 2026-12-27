@@ -1320,6 +1320,16 @@ async def lobby(w):
         x = await p.ev("[ME.judge_id===$j,getNote(0,'spr'),mine['s0|spr']||null]", j=judge)
         await w.check(label, x == expected, x)
 
+    for view, expected in (("settings", "namen"), ("blatt", "blatt")):
+        await p.ev("setDashboardView($v);leaveRoom();rejoinRecentRoom($c)", v=view, c=code)
+        await p.wait("ME && online")
+        x = await p.ev("dashboardView")
+        await w.check(f"leaving from {view} and rejoining opens {expected}", x == expected, x)
+    await p.ev("setDashboardView('settings');0")
+    await p.open("/r/" + code, "window.ME && ME && online")
+    x = await p.ev("dashboardView")
+    await w.check("a reload stays in the settings", x == "settings", x)
+
 
 @topic
 async def backup(w):
