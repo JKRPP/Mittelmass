@@ -833,7 +833,8 @@ async def mobile_spreads(w):
     x = [await chair.ev(mobile)]
     await chair.ev("confirmHiddenToggle($id,'Wing',false);" + CONFIRM, id=trainee_id)
     x.append(await chair.ev(mobile))
-    await chair.ev("addOfflineJudge('Off');offlineJudges[Object.keys(offlineJudges)[0]].hidden=true;render()")
+    await chair.ev("setOfflineHidden(addOfflineJudge('Off'),true)")
+    await chair.wait(SYNCED)
     x.append(await chair.ev(mobile))
     await w.check("so does mobile, also for an offline trainee", x == [3, 1, 3], x)
 
